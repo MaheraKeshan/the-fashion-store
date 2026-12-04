@@ -18,8 +18,9 @@ async function startServer() {
   if (databaseConnected) await getStoreSettings();
 
   const server = app.listen(env.PORT, () => {
-    console.log(`The Fashion Store API is running at http://localhost:${env.PORT}`);
-    console.log(`Health check: http://localhost:${env.PORT}/api/v1/health`);
+    console.log(`The Fashion Store API is listening at http://localhost:${env.PORT}`);
+    console.log(`API health: http://localhost:${env.PORT}/api/v1/health`);
+    console.log(`Storefront: ${env.CLIENT_URL}`);
   });
   server.headersTimeout = 10_000;
   server.requestTimeout = 30_000;

@@ -28,6 +28,15 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 50 }));
 
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    service: 'the-fashion-store-api',
+    message: 'This is the API server, not the storefront.',
+    health: '/api/v1/health',
+    readiness: '/api/v1/health/ready',
+  });
+});
+
 app.get('/api/v1/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',

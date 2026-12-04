@@ -11,6 +11,7 @@ interface CartStore {
   addItem: (variantId: string) => void;
   setQuantity: (variantId: string, quantity: number) => void;
   removeItem: (variantId: string) => void;
+  replaceItems: (items: CartItem[]) => void;
   clearCart: () => void;
 }
 
@@ -48,6 +49,7 @@ export const useCartStore = create<CartStore>()(
         set((state) => ({
           items: state.items.filter((item) => item.variantId !== variantId),
         })),
+      replaceItems: (items) => set({ items }),
       clearCart: () => set({ items: [] }),
     }),
     { name: 'the-fashion-store-cart', version: 1 },

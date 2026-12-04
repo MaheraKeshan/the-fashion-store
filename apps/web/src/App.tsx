@@ -14,6 +14,8 @@ import { AdminLoginPage } from './features/admin/AdminLoginPage';
 import { API_URL, type ProductGender } from './features/catalog/productApi';
 import { WishlistPage } from './features/wishlist/WishlistPage';
 import { AccountPage } from './features/account/AccountPage';
+import { CustomerSessionProvider } from './features/account/customerSessionContext';
+import { CustomerSavedItemsSync } from './features/account/CustomerSavedItemsSync';
 
 type ApiHealth = {
   status: string;
@@ -296,21 +298,24 @@ function NotFoundPage() {
 
 function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/products/:slug" element={<ProductDetailPage />} />
-      <Route path="/bag" element={<CartPage />} />
-      <Route path="/wishlist" element={<WishlistPage />} />
-      <Route path="/account" element={<AccountPage />} />
-      <Route path="/checkout" element={<CheckoutPage />} />
-      <Route path="/track-order" element={<OrderTrackingPage />} />
-      <Route path="/admin/login" element={<AdminLoginPage />} />
-      <Route element={<AdminRouteGuard />}>
-        <Route path="/admin/delivery" element={<AdminDeliveryPage />} />
-        <Route path="/admin/orders" element={<AdminOrdersPage />} />
-      </Route>
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    <CustomerSessionProvider>
+      <CustomerSavedItemsSync />
+      <Routes>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/products/:slug" element={<ProductDetailPage />} />
+        <Route path="/bag" element={<CartPage />} />
+        <Route path="/wishlist" element={<WishlistPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/track-order" element={<OrderTrackingPage />} />
+        <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route element={<AdminRouteGuard />}>
+          <Route path="/admin/delivery" element={<AdminDeliveryPage />} />
+          <Route path="/admin/orders" element={<AdminOrdersPage />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </CustomerSessionProvider>
   );
 }
 

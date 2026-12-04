@@ -1310,6 +1310,46 @@ input:focus-visible {
   color: #8f5149;
   font-size: 12px;
 }
+.saved-items-sync-notice {
+  position: fixed;
+  z-index: 20;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 14px 18px;
+  border: 1px solid #d8d3ca;
+  background: var(--ivory);
+  box-shadow: 0 8px 30px rgba(25, 25, 25, 0.12);
+  color: var(--ink);
+  font-size: 12px;
+}
+.saved-items-sync-notice p {
+  margin: 0;
+  line-height: 1.5;
+}
+.saved-items-sync-notice button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.saved-items-sync-error {
+  border-color: #c9a69f;
+  color: #8f5149;
+}
+.account-saved-items-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
 .account-reset-request {
   display: grid;
   gap: 10px;

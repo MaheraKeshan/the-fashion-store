@@ -5,6 +5,7 @@ interface WishlistStore {
   slugs: string[];
   toggle: (slug: string) => void;
   remove: (slug: string) => void;
+  replaceSlugs: (slugs: string[]) => void;
   has: (slug: string) => boolean;
 }
 
@@ -24,6 +25,7 @@ export const useWishlistStore = create<WishlistStore>()(
         set((state) => ({
           slugs: state.slugs.filter((savedSlug) => savedSlug !== slug),
         })),
+      replaceSlugs: (slugs) => set({ slugs }),
       has: (slug) => get().slugs.includes(slug),
     }),
     { name: 'the-fashion-store-wishlist', version: 1 },

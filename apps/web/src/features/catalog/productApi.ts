@@ -50,6 +50,13 @@ export type Product = z.infer<typeof productSchema>;
 export type ProductGender = Product['gender'];
 export type ProductSort = 'newest' | 'price-asc' | 'price-desc';
 
+export class ProductApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ProductApiError';
+  }
+}
+
 export interface ProductListFilters {
   gender?: ProductGender;
   isPlusSize?: boolean;
@@ -85,10 +92,11 @@ export async function fetchProducts(filters: ProductListFilters, page = 1) {
 
   if (!response.ok) {
     const errorResponse = errorResponseSchema.safeParse(payload);
-    throw new Error(
+    throw new ProductApiError(
       errorResponse.success && errorResponse.data.message
         ? errorResponse.data.message
         : `Unable to load products (HTTP ${response.status}).`,
+      response.status,
     );
   }
 
@@ -106,10 +114,11 @@ export async function fetchProductBySlug(slug: string) {
 
   if (!response.ok) {
     const errorResponse = errorResponseSchema.safeParse(payload);
-    throw new Error(
+    throw new ProductApiError(
       errorResponse.success && errorResponse.data.message
         ? errorResponse.data.message
         : `Unable to load this product (HTTP ${response.status}).`,
+      response.status,
     );
   }
 

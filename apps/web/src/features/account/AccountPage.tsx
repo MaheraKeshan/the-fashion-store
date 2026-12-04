@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CustomerAuthError,
-  fetchCustomerSession,
   fetchCustomerOrders,
   loginCustomer,
   logoutCustomer,
@@ -14,10 +12,12 @@ import {
   revokeOtherCustomerSessions,
   requestCustomerPasswordReset,
   completeCustomerPasswordReset,
-  type CustomerSession,
   type CustomerOrder,
   type CustomerSessionSummary,
 } from './customerAuthApi';
+import { useCustomerSession } from './customerSessionContext';
+import { useCartStore } from '../cart/cartStore';
+import { useWishlistStore } from '../wishlist/wishlistStore';
 
 const priceFormatter = new Intl.NumberFormat('en-LK', {
   style: 'currency',
@@ -26,7 +26,13 @@ const priceFormatter = new Intl.NumberFormat('en-LK', {
 });
 
 export function AccountPage() {
-  const [session, setSession] = useState<CustomerSession | null>();
+  const {
+    session,
+    sessionError,
+    setAuthenticatedSession,
+    updateSession,
+    clearSession,
+  } = useCustomerSession();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -57,25 +63,15 @@ export function AccountPage() {
       : '';
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchCustomerSession(controller.signal)
-      .then((activeSession) => {
-        setSession(activeSession);
-        setProfileName(activeSession.user.name);
-        setProfilePhone(activeSession.user.phone ?? '');
-        setAddressLine1(activeSession.user.deliveryAddress?.line1 ?? '');
-        setAddressLine2(activeSession.user.deliveryAddress?.line2 ?? '');
-        setAddressArea(activeSession.user.deliveryAddress?.area ?? '');
-        setAddressPostalCode(activeSession.user.deliveryAddress?.postalCode ?? '');
-        setAddressInstructions(activeSession.user.deliveryAddress?.instructions ?? '');
-      })
-      .catch((cause: unknown) => {
-        if (cause instanceof Error && cause.name === 'AbortError') return;
-        if (cause instanceof CustomerAuthError && cause.status === 401) setSession(null);
-        else setError(cause instanceof Error ? cause.message : 'Unable to verify your account.');
-      });
-    return () => controller.abort();
-  }, []);
+    if (!session) return;
+    setProfileName(session.user.name);
+    setProfilePhone(session.user.phone ?? '');
+    setAddressLine1(session.user.deliveryAddress?.line1 ?? '');
+    setAddressLine2(session.user.deliveryAddress?.line2 ?? '');
+    setAddressArea(session.user.deliveryAddress?.area ?? '');
+    setAddressPostalCode(session.user.deliveryAddress?.postalCode ?? '');
+    setAddressInstructions(session.user.deliveryAddress?.instructions ?? '');
+  }, [session]);
 
   useEffect(() => {
     if (!session) {
@@ -130,7 +126,7 @@ export function AccountPage() {
         profileName,
         profilePhone,
       );
-      setSession({
+      updateSession({
         ...session,
         user,
       });
@@ -155,7 +151,7 @@ export function AccountPage() {
         ...(addressPostalCode && { postalCode: addressPostalCode }),
         ...(addressInstructions && { instructions: addressInstructions }),
       });
-      setSession({ ...session, user });
+      updateSession({ ...session, user });
       setAddressEditing(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to save your delivery address.');
@@ -208,7 +204,7 @@ export function AccountPage() {
         mode === 'register'
           ? await registerCustomer(name, email, password)
           : await loginCustomer(email, password);
-      setSession(activeSession);
+      setAuthenticatedSession(activeSession);
       setProfileName(activeSession.user.name);
       setProfilePhone(activeSession.user.phone ?? '');
       setAddressLine1(activeSession.user.deliveryAddress?.line1 ?? '');
@@ -219,6 +215,7 @@ export function AccountPage() {
       setPassword('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to continue.');
+    } finally {
       setSubmitting(false);
     }
   };
@@ -260,7 +257,9 @@ export function AccountPage() {
     setError('');
     try {
       await logoutCustomer(session.csrfToken);
-      setSession(null);
+      clearSession();
+      useCartStore.getState().clearCart();
+      useWishlistStore.getState().replaceSlugs([]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to sign out.');
     } finally {
@@ -280,6 +279,7 @@ export function AccountPage() {
         </Link>
       </header>
       <section className="account-card">
+        {sessionError && <p className="account-error" role="alert">{sessionError}</p>}
         {session === undefined ? (
           <p role="status">Verifying your account…</p>
         ) : session ? (
@@ -482,6 +482,10 @@ export function AccountPage() {
                 {submitting ? 'SIGNING OUT…' : 'SIGN OUT'}
               </button>
             </div>
+            <p className="account-saved-items-note">
+              Your bag and wishlist sync to this account. Signing out clears their cached copies
+              from this device.
+            </p>
             <section className="account-orders" aria-labelledby="account-orders-heading">
               <h2 id="account-orders-heading">Order history</h2>
               {ordersLoading && orders.length === 0 ? (

@@ -121,9 +121,13 @@ app.use(
       return;
     }
     if (env.NODE_ENV === 'production') {
-      console.error('Unhandled API error.', {
-        type: error instanceof Error ? error.name : 'unknown',
-      });
+      console.error(
+        JSON.stringify({
+          event: 'api.error',
+          requestId: res.getHeader('X-Request-Id'),
+          type: error instanceof Error ? error.name : 'unknown',
+        }),
+      );
     } else {
       console.error('Unhandled API error:', error);
     }

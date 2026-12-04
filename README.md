@@ -76,7 +76,7 @@ Use `npm run dev` for the frontend alone. To run the compiled backend, build it 
 - Signed-in carts and wishlists are stored with the customer account; only product/variant identifiers and quantities are persisted. Include this data in account-deletion and retention procedures.
 - `DELETE /api/v1/customer/auth/account` requires the current password, same-origin request, and CSRF token. It deletes the account, sessions, password-reset tokens, and saved items, and anonymizes personal fields on linked retained orders. Unlinked guest orders are not changed; handling them requires a verified ownership process. Age-based order deletion is not configured until the store's retention period is decided.
 - Use a transaction-capable MongoDB deployment, trusted network access rules, least-privilege database credentials, and a tested backup restore process. Do not expose production secrets in logs or source control.
-- The API applies bounded HTTP request timeouts and drains active requests on shutdown. Production error logs record only error types; use infrastructure-level monitoring for detailed diagnostics without capturing request bodies or credentials.
+- The API applies bounded HTTP request timeouts and drains active requests on shutdown. Production request logs are structured and include a server-generated request ID, route template, status, and duration; they exclude request bodies, cookies, query strings, and client IPs. Production error logs record only error types; use infrastructure-level monitoring for detailed diagnostics without capturing credentials.
 
 ## Workspace commands
 

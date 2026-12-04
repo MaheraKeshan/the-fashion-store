@@ -25,8 +25,12 @@ test('PayHere routes are registered when the API starts', async () => {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    const root = await fetch(`${baseUrl}/`);
+    const root = await fetch(`${baseUrl}/`, {
+      headers: { 'X-Request-Id': 'client-controlled-value' },
+    });
     assert.equal(root.status, 200);
+    assert.match(root.headers.get('x-request-id') ?? '', /^[0-9a-f-]{36}$/i);
+    assert.notEqual(root.headers.get('x-request-id'), 'client-controlled-value');
     assert.deepEqual(await root.json(), {
       service: 'the-fashion-store-api',
       message: 'This is the API server, not the storefront.',

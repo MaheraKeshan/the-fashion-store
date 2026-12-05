@@ -1222,6 +1222,46 @@ input:focus-visible {
 .wishlist-empty p {
   margin: 0 0 14px;
 }
+.wishlist-load-error,
+.wishlist-unavailable-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 0 0 20px;
+  padding: 14px 18px;
+  border: 1px solid #e5e1d8;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.wishlist-load-error {
+  border-color: #c9a69f;
+  color: #8f5149;
+}
+.wishlist-load-error p,
+.wishlist-unavailable-note p {
+  margin: 0;
+}
+.wishlist-load-error button,
+.wishlist-unavailable-note button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+@media (max-width: 560px) {
+  .wishlist-load-error,
+  .wishlist-unavailable-note {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
 .account-page {
   min-height: 100vh;
   background: var(--ivory);

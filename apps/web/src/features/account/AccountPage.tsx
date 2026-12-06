@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   fetchCustomerOrders,
   loginCustomer,
@@ -26,6 +26,7 @@ const priceFormatter = new Intl.NumberFormat('en-LK', {
 });
 
 export function AccountPage() {
+  const location = useLocation();
   const {
     session,
     sessionError,
@@ -35,7 +36,11 @@ export function AccountPage() {
   } = useCustomerSession();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => {
+    const state: unknown = location.state;
+    if (typeof state !== 'object' || state === null || !('email' in state)) return '';
+    return typeof state.email === 'string' ? state.email.slice(0, 254) : '';
+  });
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -285,7 +290,7 @@ export function AccountPage() {
         ) : session ? (
           <>
             <p className="eyebrow">MY ACCOUNT</p>
-            <h1>Welcome, {session.user.name}.</h1>
+            <h1 id="account-profile">Welcome, {session.user.name}.</h1>
             <p className="account-email">{session.user.email}</p>
             {profileEditing ? (
               <form className="account-profile-form" onSubmit={(event) => void saveProfile(event)}>
@@ -486,7 +491,11 @@ export function AccountPage() {
               Your bag and wishlist sync to this account. Signing out clears their cached copies
               from this device.
             </p>
-            <section className="account-orders" aria-labelledby="account-orders-heading">
+            <section
+              className="account-orders"
+              id="account-orders"
+              aria-labelledby="account-orders-heading"
+            >
               <h2 id="account-orders-heading">Order history</h2>
               {ordersLoading && orders.length === 0 ? (
                 <p role="status">Loading your orders…</p>

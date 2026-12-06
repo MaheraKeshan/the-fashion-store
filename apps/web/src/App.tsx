@@ -7,7 +7,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { Route, Routes, Link, useLocation } from 'react-router-dom';
+import { Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
 import { CollectionPage } from './features/catalog/CollectionPage';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
@@ -24,7 +24,11 @@ import { AdminLoginPage } from './features/admin/AdminLoginPage';
 import { API_URL } from './features/catalog/productApi';
 import { WishlistPage } from './features/wishlist/WishlistPage';
 import { AccountPage } from './features/account/AccountPage';
-import { CustomerSessionProvider } from './features/account/customerSessionContext';
+import { AccountPopover } from './features/account/AccountPopover';
+import {
+  CustomerSessionProvider,
+  useCustomerSession,
+} from './features/account/customerSessionContext';
 import { CustomerSavedItemsSync } from './features/account/CustomerSavedItemsSync';
 
 type ApiHealth = {
@@ -34,15 +38,20 @@ type ApiHealth = {
 };
 
 function HomePage() {
+  const navigate = useNavigate();
+  const { session, sessionError } = useCustomerSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountPopoverOpen, setAccountPopoverOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [apiStatus, setApiStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [dbStatus, setDbStatus] = useState('Checking');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const updateHeader = () => setHeaderScrolled(window.scrollY > 64);
@@ -90,6 +99,28 @@ function HomePage() {
   }, [searchOpen]);
 
   useEffect(() => {
+    if (!accountPopoverOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Node)) return;
+      if (!accountMenuRef.current?.contains(event.target)) setAccountPopoverOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountPopoverOpen(false);
+        accountTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accountPopoverOpen]);
+
+  useEffect(() => {
     if (!import.meta.env.DEV) return;
     let active = true;
     fetch(`${API_URL}/health`)
@@ -126,7 +157,10 @@ function HomePage() {
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
           aria-expanded={menuOpen}
           aria-controls="primary-navigation"
-          onClick={() => setMenuOpen(!menuOpen)}
+          onClick={() => {
+            setAccountPopoverOpen(false);
+            setMenuOpen(!menuOpen);
+          }}
         >
           {menuOpen ? <X /> : <Menu />}
         </button>
@@ -171,14 +205,41 @@ function HomePage() {
             aria-controls="product-search-dialog"
             onClick={() => {
               setMenuOpen(false);
+              setAccountPopoverOpen(false);
               setSearchOpen(true);
             }}
           >
             <Search />
           </button>
-          <Link className="icon-button account-button" to="/account" aria-label="Customer account">
-            <UserRound />
-          </Link>
+          <div className="account-menu" ref={accountMenuRef}>
+            <button
+              ref={accountTriggerRef}
+              className="icon-button account-button"
+              type="button"
+              aria-label={session ? 'My account' : 'Sign in or create account'}
+              aria-haspopup={session ? undefined : 'dialog'}
+              aria-expanded={session ? undefined : accountPopoverOpen}
+              aria-controls={!session && accountPopoverOpen ? 'account-popover' : undefined}
+              onClick={() => {
+                setMenuOpen(false);
+                if (session) {
+                  setAccountPopoverOpen(false);
+                  navigate('/account');
+                } else {
+                  setAccountPopoverOpen((open) => !open);
+                }
+              }}
+            >
+              <UserRound />
+            </button>
+            {accountPopoverOpen && (
+              <AccountPopover
+                session={session}
+                sessionError={sessionError}
+                onClose={() => setAccountPopoverOpen(false)}
+              />
+            )}
+          </div>
           <Link className="icon-button" to="/wishlist" aria-label="Wishlist">
             <Heart />
           </Link>

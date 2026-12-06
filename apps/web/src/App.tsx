@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Heart, Menu, Search, UserRound, X } from 'lucide-react';
-import { Route, Routes, Link } from 'react-router-dom';
+import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
 import { CartPage } from './features/cart/CartPage';
@@ -31,6 +31,7 @@ function HomePage() {
   const [isPlusSize, setIsPlusSize] = useState(false);
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return;
     let active = true;
     fetch(`${API_URL}/health`)
       .then(async (response) => {
@@ -74,12 +75,18 @@ function HomePage() {
       <header className="site-header">
         <button
           className="icon-button mobile-menu"
-          aria-label="Open menu"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          aria-expanded={menuOpen}
+          aria-controls="primary-navigation"
           onClick={() => setMenuOpen(!menuOpen)}
         >
           {menuOpen ? <X /> : <Menu />}
         </button>
-        <nav className={`nav-left ${menuOpen ? 'nav-open' : ''}`}>
+        <nav
+          className={`nav-left ${menuOpen ? 'nav-open' : ''}`}
+          id="primary-navigation"
+          aria-label="Collections"
+        >
           <a href="#new-arrivals" onClick={() => selectGender('women')}>
             WOMEN
           </a>
@@ -92,11 +99,17 @@ function HomePage() {
           <a href="#new-arrivals" onClick={selectPlusSize}>
             PLUS SIZE
           </a>
+          <Link className="mobile-nav-link" to="/account" onClick={() => setMenuOpen(false)}>
+            MY ACCOUNT
+          </Link>
+          <Link className="mobile-nav-link" to="/track-order" onClick={() => setMenuOpen(false)}>
+            TRACK AN ORDER
+          </Link>
         </nav>
-        <a className="wordmark" href="#" aria-label="The Fashion Store home">
+        <Link className="wordmark" to="/" aria-label="The Fashion Store home">
           <span>THE FASHION STORE</span>
           <small>BAMBALAPITIYA · COLOMBO</small>
-        </a>
+        </Link>
         <div className="nav-right">
           <button
             className="icon-button"
@@ -123,6 +136,7 @@ function HomePage() {
           className="hero-image"
           src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=2200&q=85"
           alt="Contemporary fashion editorial campaign"
+          fetchPriority="high"
         />
         <div className="hero-shade" />
         <div className="hero-content">
@@ -245,9 +259,9 @@ function HomePage() {
       <footer className="footer">
         <div className="footer-top">
           <div>
-            <a className="footer-wordmark" href="#">
+            <Link className="footer-wordmark" to="/">
               THE FASHION STORE
-            </a>
+            </Link>
             <p>Everyday fashion, thoughtfully found.</p>
           </div>
           <div className="footer-links">
@@ -263,20 +277,22 @@ function HomePage() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© 2026 THE FASHION STORE</span>
+          <span>© {new Date().getFullYear()} THE FASHION STORE</span>
           <span>MADE FOR EVERYDAY LIVING.</span>
         </div>
-        <div className="dev-status">
-          <span>DEVELOPMENT STATUS</span>
-          <span
-            className={
-              apiStatus === 'online' ? 'status-ok' : apiStatus === 'offline' ? 'status-error' : ''
-            }
-          >
-            API: {apiStatus.toUpperCase()}
-          </span>
-          <span>DATABASE: {dbStatus.toUpperCase()}</span>
-        </div>
+        {import.meta.env.DEV && (
+          <div className="dev-status">
+            <span>DEVELOPMENT STATUS</span>
+            <span
+              className={
+                apiStatus === 'online' ? 'status-ok' : apiStatus === 'offline' ? 'status-error' : ''
+              }
+            >
+              API: {apiStatus.toUpperCase()}
+            </span>
+            <span>DATABASE: {dbStatus.toUpperCase()}</span>
+          </div>
+        )}
       </footer>
     </main>
   );
@@ -296,10 +312,43 @@ function NotFoundPage() {
   );
 }
 
+function RouteDocumentTitle() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      '/': 'The Fashion Store — Bambalapitiya',
+      '/bag': 'Shopping bag — The Fashion Store',
+      '/wishlist': 'Wishlist — The Fashion Store',
+      '/account': 'My account — The Fashion Store',
+      '/checkout': 'Checkout — The Fashion Store',
+      '/track-order': 'Track an order — The Fashion Store',
+      '/admin/login': 'Administrator sign in — The Fashion Store',
+      '/admin/orders': 'Order management — The Fashion Store',
+      '/admin/delivery': 'Delivery settings — The Fashion Store',
+    };
+    const productPath = pathname.match(/^\/products\/([^/]+)$/);
+    const productName = productPath
+      ? productPath[1]
+          .split('-')
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(' ')
+      : undefined;
+    document.title =
+      titles[pathname] ??
+      (productName
+        ? `${productName} — The Fashion Store`
+        : 'Page not found — The Fashion Store');
+  }, [pathname]);
+
+  return null;
+}
+
 function App() {
   return (
     <CustomerSessionProvider>
       <CustomerSavedItemsSync />
+      <RouteDocumentTitle />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/products/:slug" element={<ProductDetailPage />} />

@@ -39,6 +39,14 @@ export function ProductDetailPage() {
       <main className="product-detail-page">
         <div className="product-detail-message" role="alert">
           <p>{productQuery.error.message}</p>
+          <button
+            className="text-link"
+            type="button"
+            onClick={() => void productQuery.refetch()}
+            disabled={productQuery.isFetching}
+          >
+            {productQuery.isFetching ? 'LOADING…' : 'TRY AGAIN'}
+          </button>
           <Link className="text-link" to="/">
             RETURN TO THE COLLECTION
           </Link>

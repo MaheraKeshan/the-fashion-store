@@ -20,6 +20,7 @@ const customerSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     phone: { type: String, trim: true, maxlength: 20 },
+    marketingEmailOptIn: { type: Boolean, required: true, default: false },
     deliveryAddress: {
       line1: { type: String, trim: true, maxlength: 200 },
       line2: { type: String, trim: true, maxlength: 200 },

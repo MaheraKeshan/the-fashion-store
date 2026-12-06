@@ -59,6 +59,7 @@ export interface CustomerActor {
   name: string;
   email: string;
   phone?: string;
+  marketingEmailOptIn: boolean;
   deliveryAddress?: {
     line1: string;
     line2?: string;
@@ -118,6 +119,7 @@ class CustomerAuthService {
     _id: mongoose.Types.ObjectId;
     name: string;
     email: string;
+    marketingEmailOptIn: boolean;
   }) {
     const token = randomBytes(32).toString('base64url');
     const tokenHash = this.hashSessionToken(token);
@@ -143,7 +145,11 @@ class CustomerAuthService {
       token,
       csrfToken,
       expiresAt: expiresAt.toISOString(),
-      user: { name: customer.name, email: customer.email },
+      user: {
+        name: customer.name,
+        email: customer.email,
+        marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
+      },
     };
   }
 
@@ -159,7 +165,7 @@ class CustomerAuthService {
       .exec();
     if (!session) return null;
     const customer = await Customer.findOne({ _id: session.customerId, isActive: true })
-      .select('name email phone deliveryAddress')
+      .select('name email phone deliveryAddress marketingEmailOptIn')
       .lean()
       .exec();
     if (!customer) return null;
@@ -168,6 +174,7 @@ class CustomerAuthService {
         id: customer._id.toString(),
         name: customer.name,
         email: customer.email,
+        marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
         ...(customer.phone && { phone: customer.phone }),
         ...(customer.deliveryAddress?.line1 &&
           customer.deliveryAddress.area && {
@@ -202,12 +209,13 @@ class CustomerAuthService {
       { name, ...(phone ? { phone } : { $unset: { phone: '' } }) },
       { new: true, runValidators: true },
     )
-      .select('name email phone deliveryAddress')
+      .select('name email phone deliveryAddress marketingEmailOptIn')
       .exec();
     if (!customer) throw new ProductServiceError('Customer account could not be found.', 404);
     return {
       name: customer.name,
       email: customer.email,
+      marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
       ...(customer.phone && { phone: customer.phone }),
       ...(customer.deliveryAddress?.line1 && { deliveryAddress: customer.deliveryAddress }),
     };
@@ -229,12 +237,13 @@ class CustomerAuthService {
       { deliveryAddress: address },
       { new: true, runValidators: true },
     )
-      .select('name email phone deliveryAddress')
+      .select('name email phone deliveryAddress marketingEmailOptIn')
       .exec();
     if (!customer) throw new ProductServiceError('Customer account could not be found.', 404);
     return {
       name: customer.name,
       email: customer.email,
+      marketingEmailOptIn: customer.marketingEmailOptIn ?? false,
       ...(customer.phone && { phone: customer.phone }),
       ...(customer.deliveryAddress?.line1 && { deliveryAddress: customer.deliveryAddress }),
     };
@@ -250,6 +259,7 @@ class CustomerAuthService {
     if (!customer || !(await this.passwordHasher.verify(currentPassword, customer.passwordHash))) {
       throw new ProductServiceError('The current password is incorrect.', 401);
     }
+
     if (await this.passwordHasher.verify(newPassword, customer.passwordHash)) {
       throw new ProductServiceError('Choose a password different from the current password.', 422);
     }
@@ -286,6 +296,19 @@ class CustomerAuthService {
     } finally {
       await session.endSession();
     }
+  }
+
+  async updateMarketingEmailPreference(customerId: string, emailOptIn: boolean) {
+    this.assertDatabaseConnected();
+    const customer = await Customer.findOneAndUpdate(
+      { _id: customerId, isActive: true },
+      { marketingEmailOptIn: emailOptIn },
+      { new: true, runValidators: true },
+    )
+      .select('marketingEmailOptIn')
+      .exec();
+    if (!customer) throw new ProductServiceError('Customer account could not be found.', 404);
+    return customer.marketingEmailOptIn;
   }
 
   async deleteAccount(context: CustomerSessionContext, currentPassword: string) {

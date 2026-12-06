@@ -7,6 +7,7 @@ const customerSessionSchema = z.object({
     user: z.object({
       name: z.string(),
       email: z.string().email(),
+      marketingEmailOptIn: z.boolean().default(false),
       phone: z.string().optional(),
       deliveryAddress: z
         .object({
@@ -143,6 +144,7 @@ export async function updateCustomerProfile(csrfToken: string, name: string, pho
       user: z.object({
         name: z.string(),
         email: z.string().email(),
+        marketingEmailOptIn: z.boolean().default(false),
         phone: z.string().optional(),
         deliveryAddress: z
           .object({
@@ -171,6 +173,32 @@ export async function updateCustomerProfile(csrfToken: string, name: string, pho
   return result.data.data.user;
 }
 
+export async function updateCustomerMarketingPreference(
+  csrfToken: string,
+  emailOptIn: boolean,
+) {
+  const response = await fetch(`${API_URL}/customer/auth/marketing-preferences`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrfToken,
+    },
+    body: JSON.stringify({ emailOptIn }),
+  });
+  const payload = await readPayload(response, 'Unable to update your email preferences');
+  const result = z
+    .object({
+      success: z.literal(true),
+      data: z.object({ emailOptIn: z.boolean() }),
+    })
+    .safeParse(payload);
+  if (!result.success) {
+    throw new Error('The email preference update returned an invalid response.');
+  }
+  return result.data.data.emailOptIn;
+}
+
 export async function updateCustomerDeliveryAddress(
   csrfToken: string,
   address: {
@@ -187,6 +215,7 @@ export async function updateCustomerDeliveryAddress(
       user: z.object({
         name: z.string(),
         email: z.string().email(),
+        marketingEmailOptIn: z.boolean().default(false),
         phone: z.string().optional(),
         deliveryAddress: z
           .object({

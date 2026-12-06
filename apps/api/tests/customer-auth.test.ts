@@ -7,6 +7,7 @@ import {
   customerLoginSchema,
   customerRegistrationSchema,
   updateCustomerProfileSchema,
+  updateCustomerMarketingPreferencesSchema,
   updateCustomerAddressSchema,
   changeCustomerPasswordSchema,
   deleteCustomerAccountSchema,
@@ -99,6 +100,21 @@ test('customer profile accepts name and normalized Sri Lankan mobile numbers', (
     }).success,
     true,
   );
+});
+
+test('customer marketing preference accepts a boolean and rejects extra fields', () => {
+  assert.equal(updateCustomerMarketingPreferencesSchema.safeParse({ emailOptIn: true }).success, true);
+  assert.equal(updateCustomerMarketingPreferencesSchema.safeParse({ emailOptIn: false }).success, true);
+  assert.equal(
+    updateCustomerMarketingPreferencesSchema.safeParse({ emailOptIn: 'yes' }).success,
+    false,
+  );
+  assert.equal(
+    updateCustomerMarketingPreferencesSchema.safeParse({ emailOptIn: true, email: 'user@example.com' })
+      .success,
+    false,
+  );
+  assert.equal(Customer.schema.path('marketingEmailOptIn')?.options.default, false);
 });
 
 test('customer delivery address validates a complete address and postal code', () => {

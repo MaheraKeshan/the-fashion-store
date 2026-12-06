@@ -41,6 +41,12 @@ export const updateCustomerProfileSchema = z
   })
   .strict();
 
+export const updateCustomerMarketingPreferencesSchema = z
+  .object({
+    emailOptIn: z.boolean(),
+  })
+  .strict();
+
 export const updateCustomerAddressSchema = z
   .object({
     line1: z.string().trim().min(5).max(200),

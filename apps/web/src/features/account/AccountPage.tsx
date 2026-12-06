@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   fetchCustomerOrders,
@@ -10,6 +12,7 @@ import {
   changeCustomerPassword,
   fetchCustomerSessions,
   revokeOtherCustomerSessions,
+  updateCustomerMarketingPreference,
   requestCustomerPasswordReset,
   completeCustomerPasswordReset,
   type CustomerOrder,
@@ -18,6 +21,7 @@ import {
 import { useCustomerSession } from './customerSessionContext';
 import { useCartStore } from '../cart/cartStore';
 import { useWishlistStore } from '../wishlist/wishlistStore';
+import { fetchProducts } from '../catalog/productApi';
 
 const priceFormatter = new Intl.NumberFormat('en-LK', {
   style: 'currency',
@@ -34,6 +38,9 @@ export function AccountPage() {
     updateSession,
     clearSession,
   } = useCustomerSession();
+  const [accountTab, setAccountTab] = useState<'orders' | 'profile'>(() =>
+    location.hash === '#account-orders' ? 'orders' : 'profile',
+  );
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState(() => {
@@ -62,10 +69,19 @@ export function AccountPage() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetRequested, setResetRequested] = useState(false);
   const [resetPassword, setResetPassword] = useState('');
+  const orderHighlightsQuery = useQuery({
+    queryKey: ['account-order-highlights'],
+    queryFn: () => fetchProducts({ limit: 4, sort: 'newest' }),
+    enabled: Boolean(session && accountTab === 'orders' && !ordersLoading && orders.length === 0),
+  });
   const resetToken =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('token') ?? ''
       : '';
+
+  useEffect(() => {
+    setAccountTab(location.hash === '#account-orders' ? 'orders' : 'profile');
+  }, [location.hash]);
 
   useEffect(() => {
     if (!session) return;
@@ -200,6 +216,26 @@ export function AccountPage() {
     }
   };
 
+  const updateMarketingPreference = async (emailOptIn: boolean) => {
+    if (!session) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const savedPreference = await updateCustomerMarketingPreference(
+        session.csrfToken,
+        emailOptIn,
+      );
+      updateSession({
+        ...session,
+        user: { ...session.user, marketingEmailOptIn: savedPreference },
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to update your email preferences.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitting(true);
@@ -273,7 +309,7 @@ export function AccountPage() {
   };
 
   return (
-    <main className="account-page">
+    <main className={`account-page${session ? ' account-page-authenticated' : ''}`}>
       <header className="account-header">
         <Link className="wordmark" to="/" aria-label="The Fashion Store home">
           <span>THE FASHION STORE</span>
@@ -283,266 +319,361 @@ export function AccountPage() {
           CONTINUE SHOPPING →
         </Link>
       </header>
-      <section className="account-card">
+      <section className={`account-card${session ? ' account-dashboard-card' : ''}`}>
         {sessionError && <p className="account-error" role="alert">{sessionError}</p>}
         {session === undefined ? (
           <p role="status">Verifying your account…</p>
         ) : session ? (
-          <>
-            <p className="eyebrow">MY ACCOUNT</p>
-            <h1 id="account-profile">Welcome, {session.user.name}.</h1>
-            <p className="account-email">{session.user.email}</p>
-            {profileEditing ? (
-              <form className="account-profile-form" onSubmit={(event) => void saveProfile(event)}>
-                <label>
-                  <span>NAME</span>
-                  <input
-                    value={profileName}
-                    onChange={(event) => setProfileName(event.target.value)}
-                    minLength={2}
-                    maxLength={100}
-                    required
-                  />
-                </label>
-                <label>
-                  <span>MOBILE NUMBER</span>
-                  <input
-                    value={profilePhone}
-                    onChange={(event) => setProfilePhone(event.target.value)}
-                    placeholder="077 123 4567"
-                    maxLength={20}
-                  />
-                </label>
-                <div className="account-profile-actions">
-                  <button className="primary-button" type="submit" disabled={submitting}>
-                    {submitting ? 'SAVING…' : 'SAVE PROFILE'}
-                  </button>
-                  <button
-                    className="account-secondary-button"
-                    type="button"
-                    onClick={() => {
-                      setProfileName(session.user.name);
-                      setProfilePhone(session.user.phone ?? '');
-                      setProfileEditing(false);
-                    }}
-                  >
-                    CANCEL
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="account-profile-summary">
-                {session.user.phone && <p>Mobile: {session.user.phone}</p>}
-                <button
-                  className="account-edit-button"
-                  type="button"
-                  onClick={() => setProfileEditing(true)}
-                >
-                  EDIT PROFILE
-                </button>
-              </div>
-            )}
-            <section className="account-address" aria-labelledby="account-address-heading">
-              <div className="account-section-heading">
-                <h2 id="account-address-heading">Default delivery address</h2>
-                {!addressEditing && (
-                  <button
-                    className="account-edit-button"
-                    type="button"
-                    onClick={() => setAddressEditing(true)}
-                  >
-                    {session.user.deliveryAddress ? 'EDIT ADDRESS' : 'ADD ADDRESS'}
-                  </button>
-                )}
-              </div>
-              {addressEditing ? (
-                <form className="account-profile-form" onSubmit={(event) => void saveAddress(event)}>
-                  <label>
-                    <span>ADDRESS LINE 1</span>
-                    <input
-                      value={addressLine1}
-                      onChange={(event) => setAddressLine1(event.target.value)}
-                      minLength={5}
-                      maxLength={200}
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>ADDRESS LINE 2</span>
-                    <input
-                      value={addressLine2}
-                      onChange={(event) => setAddressLine2(event.target.value)}
-                      maxLength={200}
-                    />
-                  </label>
-                  <label>
-                    <span>DELIVERY AREA</span>
-                    <input
-                      value={addressArea}
-                      onChange={(event) => setAddressArea(event.target.value)}
-                      minLength={2}
-                      maxLength={100}
-                      required
-                    />
-                  </label>
-                  <label>
-                    <span>POSTAL CODE</span>
-                    <input
-                      value={addressPostalCode}
-                      onChange={(event) => setAddressPostalCode(event.target.value)}
-                      inputMode="numeric"
-                      pattern="[0-9]{5}"
-                      maxLength={5}
-                    />
-                  </label>
-                  <label>
-                    <span>DELIVERY INSTRUCTIONS</span>
-                    <input
-                      value={addressInstructions}
-                      onChange={(event) => setAddressInstructions(event.target.value)}
-                      maxLength={300}
-                    />
-                  </label>
-                  <div className="account-profile-actions">
-                    <button className="primary-button" type="submit" disabled={submitting}>
-                      {submitting ? 'SAVING…' : 'SAVE ADDRESS'}
-                    </button>
+          <div className="account-dashboard">
+            <nav className="account-sidebar" aria-label="Account sections">
+              <Link
+                to="/account#account-orders"
+                aria-current={accountTab === 'orders' ? 'page' : undefined}
+                className={accountTab === 'orders' ? 'is-active' : undefined}
+              >
+                Orders
+              </Link>
+              <Link
+                to="/account#account-profile"
+                aria-current={accountTab === 'profile' ? 'page' : undefined}
+                className={accountTab === 'profile' ? 'is-active' : undefined}
+              >
+                Profile
+              </Link>
+            </nav>
+            <div className="account-main">
+              {error && <p className="account-error" role="alert">{error}</p>}
+              {accountTab === 'profile' ? (
+                <div className="account-profile-page" id="account-profile">
+                  <section className="account-dashboard-section" aria-labelledby="account-contact-heading">
+                    <div className="account-dashboard-section-heading">
+                      <h1 id="account-contact-heading">Contact</h1>
+                      {!profileEditing && (
+                        <button
+                          className="account-outline-button"
+                          type="button"
+                          onClick={() => setProfileEditing(true)}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </div>
+                    {profileEditing ? (
+                      <form className="account-profile-form" onSubmit={(event) => void saveProfile(event)}>
+                        <label>
+                          <span>NAME</span>
+                          <input
+                            value={profileName}
+                            onChange={(event) => setProfileName(event.target.value)}
+                            minLength={2}
+                            maxLength={100}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>MOBILE NUMBER</span>
+                          <input
+                            value={profilePhone}
+                            onChange={(event) => setProfilePhone(event.target.value)}
+                            placeholder="077 123 4567"
+                            maxLength={20}
+                          />
+                        </label>
+                        <div className="account-profile-actions">
+                          <button className="primary-button" type="submit" disabled={submitting}>
+                            {submitting ? 'SAVING…' : 'SAVE PROFILE'}
+                          </button>
+                          <button
+                            className="account-secondary-button"
+                            type="button"
+                            onClick={() => {
+                              setProfileName(session.user.name);
+                              setProfilePhone(session.user.phone ?? '');
+                              setProfileEditing(false);
+                            }}
+                          >
+                            CANCEL
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="account-info-card">
+                        <div className="account-info-row">
+                          <span>Email</span>
+                          <strong>{session.user.email}</strong>
+                        </div>
+                        <div className="account-info-row">
+                          <span>Name</span>
+                          <strong>{session.user.name}</strong>
+                        </div>
+                        {session.user.phone && (
+                          <div className="account-info-row">
+                            <span>Phone</span>
+                            <strong>{session.user.phone}</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="account-dashboard-section" aria-labelledby="account-addresses-heading">
+                    <div className="account-dashboard-section-heading">
+                      <h2 id="account-addresses-heading">Addresses</h2>
+                      <button
+                        className="account-outline-button"
+                        type="button"
+                        onClick={() => setAddressEditing((editing) => !editing)}
+                      >
+                        {addressEditing ? 'Cancel' : session.user.deliveryAddress ? 'Edit' : 'Add'}
+                      </button>
+                    </div>
+                    {addressEditing ? (
+                      <form className="account-profile-form" onSubmit={(event) => void saveAddress(event)}>
+                        <label>
+                          <span>ADDRESS LINE 1</span>
+                          <input
+                            value={addressLine1}
+                            onChange={(event) => setAddressLine1(event.target.value)}
+                            minLength={5}
+                            maxLength={200}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>ADDRESS LINE 2</span>
+                          <input
+                            value={addressLine2}
+                            onChange={(event) => setAddressLine2(event.target.value)}
+                            maxLength={200}
+                          />
+                        </label>
+                        <label>
+                          <span>DELIVERY AREA</span>
+                          <input
+                            value={addressArea}
+                            onChange={(event) => setAddressArea(event.target.value)}
+                            minLength={2}
+                            maxLength={100}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>POSTAL CODE</span>
+                          <input
+                            value={addressPostalCode}
+                            onChange={(event) => setAddressPostalCode(event.target.value)}
+                            inputMode="numeric"
+                            pattern="[0-9]{5}"
+                            maxLength={5}
+                          />
+                        </label>
+                        <label>
+                          <span>DELIVERY INSTRUCTIONS</span>
+                          <input
+                            value={addressInstructions}
+                            onChange={(event) => setAddressInstructions(event.target.value)}
+                            maxLength={300}
+                          />
+                        </label>
+                        <button className="primary-button" type="submit" disabled={submitting}>
+                          {submitting ? 'SAVING…' : 'SAVE ADDRESS'}
+                        </button>
+                      </form>
+                    ) : session.user.deliveryAddress ? (
+                      <div className="account-address-card">
+                        <span className="account-address-icon"><MapPin aria-hidden="true" /></span>
+                        <p>
+                          {session.user.deliveryAddress.line1}
+                          {session.user.deliveryAddress.line2
+                            ? `, ${session.user.deliveryAddress.line2}`
+                            : ''}
+                          , {session.user.deliveryAddress.area}
+                          {session.user.deliveryAddress.postalCode
+                            ? ` ${session.user.deliveryAddress.postalCode}`
+                            : ''}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="account-address-card">
+                        <span className="account-address-icon"><MapPin aria-hidden="true" /></span>
+                        <p>No addresses added</p>
+                      </div>
+                    )}
+                  </section>
+
+                  <section className="account-dashboard-section" aria-labelledby="account-marketing-heading">
+                    <h2 id="account-marketing-heading">Marketing preferences</h2>
+                    <label className="account-marketing-row">
+                      <span className="account-marketing-label">
+                        <Mail aria-hidden="true" />
+                        Email
+                      </span>
+                      <input
+                        className="account-switch-input"
+                        type="checkbox"
+                        role="switch"
+                        checked={session.user.marketingEmailOptIn}
+                        disabled={submitting}
+                        onChange={(event) => void updateMarketingPreference(event.target.checked)}
+                        aria-label="Email marketing preferences"
+                      />
+                      <span className="account-switch-track" aria-hidden="true" />
+                    </label>
+                  </section>
+
+                  <div className="account-sign-out-row">
                     <button
-                      className="account-secondary-button"
-                      type="button"
-                      onClick={() => setAddressEditing(false)}
-                    >
-                      CANCEL
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <p className="account-address-summary">
-                  {session.user.deliveryAddress
-                    ? `${session.user.deliveryAddress.line1}${session.user.deliveryAddress.line2 ? `, ${session.user.deliveryAddress.line2}` : ''}, ${session.user.deliveryAddress.area}`
-                    : 'No default address saved.'}
-                </p>
-              )}
-            </section>
-            <section className="account-security" aria-labelledby="account-security-heading">
-              <h2 id="account-security-heading">Security</h2>
-              <form className="account-profile-form" onSubmit={(event) => void savePassword(event)}>
-                <label>
-                  <span>CURRENT PASSWORD</span>
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    minLength={1}
-                    maxLength={128}
-                    required
-                  />
-                </label>
-                <label>
-                  <span>NEW PASSWORD</span>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    minLength={10}
-                    maxLength={128}
-                    required
-                  />
-                </label>
-                <button className="primary-button" type="submit" disabled={submitting}>
-                  {submitting ? 'UPDATING…' : 'CHANGE PASSWORD'}
-                </button>
-              </form>
-              <div className="account-sessions">
-                <div className="account-section-heading">
-                  <h3>Active sessions</h3>
-                  {sessions.some((item) => !item.isCurrent) && (
-                    <button
-                      className="account-edit-button"
+                      className="account-outline-button"
                       type="button"
                       disabled={submitting}
-                      onClick={() => void revokeOthers()}
+                      onClick={() => void signOut()}
                     >
-                      REVOKE OTHER SESSIONS
+                      {submitting ? 'Signing out…' : 'Sign out'}
                     </button>
-                  )}
-                </div>
-                {sessions.map((item) => (
-                  <p className="account-session" key={item.id}>
-                    <span>{item.isCurrent ? 'CURRENT SESSION' : 'OTHER SESSION'}</span>
-                    <span>Expires {new Date(item.expiresAt).toLocaleString('en-LK')}</span>
-                  </p>
-                ))}
-              </div>
-            </section>
-            <div className="account-actions">
-              <Link className="primary-button" to="/track-order">TRACK AN ORDER</Link>
-              <Link className="account-secondary-button" to="/wishlist">VIEW WISHLIST</Link>
-              <button
-                className="account-secondary-button"
-                type="button"
-                disabled={submitting}
-                onClick={() => void signOut()}
-              >
-                {submitting ? 'SIGNING OUT…' : 'SIGN OUT'}
-              </button>
-            </div>
-            <p className="account-saved-items-note">
-              Your bag and wishlist sync to this account. Signing out clears their cached copies
-              from this device.
-            </p>
-            <section
-              className="account-orders"
-              id="account-orders"
-              aria-labelledby="account-orders-heading"
-            >
-              <h2 id="account-orders-heading">Order history</h2>
-              {ordersLoading && orders.length === 0 ? (
-                <p role="status">Loading your orders…</p>
-              ) : orders.length === 0 ? (
-                <p>Your account is ready. New orders placed while signed in will appear here.</p>
-              ) : (
-                <>
-                  {orders.map((order) => (
-                    <article className="account-order" key={order.orderNumber}>
-                      <div>
-                        <span>ORDER</span>
-                        <strong>{order.orderNumber}</strong>
-                      </div>
-                      <div>
-                        <span>STATUS</span>
-                        <strong>{order.status.toUpperCase()}</strong>
-                      </div>
-                      <div>
-                        <span>TOTAL</span>
-                        <strong>{priceFormatter.format(order.totalLkr)}</strong>
-                      </div>
-                      <div>
-                        <span>PLACED</span>
-                        <strong>{new Date(order.createdAt).toLocaleDateString('en-LK')}</strong>
-                      </div>
-                      <Link
-                        className="text-link"
-                        to={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+                    {sessions.some((item) => !item.isCurrent) && (
+                      <button
+                        className="account-text-button"
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void revokeOthers()}
                       >
-                        TRACK
-                      </Link>
-                    </article>
-                  ))}
-                  {nextCursor && (
-                    <button
-                      className="account-load-orders"
-                      type="button"
-                      disabled={ordersLoading}
-                      onClick={() => void loadMoreOrders()}
-                    >
-                      {ordersLoading ? 'LOADING…' : 'LOAD MORE'}
-                    </button>
+                        Sign out of other devices
+                      </button>
+                    )}
+                  </div>
+
+                  <details className="account-security-details">
+                    <summary><ShieldCheck aria-hidden="true" /> Security and sessions</summary>
+                    <form className="account-profile-form" onSubmit={(event) => void savePassword(event)}>
+                      <label>
+                        <span>CURRENT PASSWORD</span>
+                        <input
+                          type="password"
+                          value={currentPassword}
+                          onChange={(event) => setCurrentPassword(event.target.value)}
+                          minLength={1}
+                          maxLength={128}
+                          required
+                        />
+                      </label>
+                      <label>
+                        <span>NEW PASSWORD</span>
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(event) => setNewPassword(event.target.value)}
+                          minLength={10}
+                          maxLength={128}
+                          required
+                        />
+                      </label>
+                      <button className="primary-button" type="submit" disabled={submitting}>
+                        {submitting ? 'UPDATING…' : 'CHANGE PASSWORD'}
+                      </button>
+                    </form>
+                    {sessions.map((item) => (
+                      <p className="account-session" key={item.id}>
+                        <span>{item.isCurrent ? 'CURRENT SESSION' : 'OTHER SESSION'}</span>
+                        <span>Expires {new Date(item.expiresAt).toLocaleString('en-LK')}</span>
+                      </p>
+                    ))}
+                    <p className="account-saved-items-note">
+                      Your bag and wishlist sync to this account. Signing out clears their cached copies
+                      from this device.
+                    </p>
+                  </details>
+                </div>
+              ) : (
+                <section className="account-orders" id="account-orders" aria-label="Orders">
+                  {ordersLoading && orders.length === 0 ? (
+                    <p role="status">Loading your orders…</p>
+                  ) : orders.length === 0 ? (
+                    <div className="account-orders-welcome">
+                      <div className="account-orders-welcome-header">
+                        <div>
+                          <h1>Welcome</h1>
+                          <p>Ready to shop?</p>
+                        </div>
+                        <Link className="account-shop-now" to="/collections/new-arrivals">
+                          SHOP NOW <ArrowRight aria-hidden="true" />
+                        </Link>
+                      </div>
+                      {orderHighlightsQuery.isPending ? (
+                        <p className="account-products-status" role="status">
+                          Loading the latest pieces…
+                        </p>
+                      ) : orderHighlightsQuery.isError ? (
+                        <p className="account-products-status" role="alert">
+                          {orderHighlightsQuery.error.message}
+                        </p>
+                      ) : (
+                        <div className="account-order-highlights">
+                          {orderHighlightsQuery.data.data.slice(0, 4).map((product) => {
+                            const image = product.images[0];
+                            return (
+                              <Link
+                                className="account-order-highlight"
+                                to={`/products/${encodeURIComponent(product.slug)}`}
+                                key={product._id}
+                              >
+                                {image ? (
+                                  <img src={image.url} alt={image.alt} loading="lazy" />
+                                ) : (
+                                  <span className="account-order-highlight-fallback">
+                                    {product.name}
+                                  </span>
+                                )}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <h1 className="account-orders-heading">Orders</h1>
+                      {orders.map((order) => (
+                        <article className="account-order" key={order.orderNumber}>
+                          <div>
+                            <span>ORDER</span>
+                            <strong>{order.orderNumber}</strong>
+                          </div>
+                          <div>
+                            <span>STATUS</span>
+                            <strong>{order.status.toUpperCase()}</strong>
+                          </div>
+                          <div>
+                            <span>TOTAL</span>
+                            <strong>{priceFormatter.format(order.totalLkr)}</strong>
+                          </div>
+                          <div>
+                            <span>PLACED</span>
+                            <strong>{new Date(order.createdAt).toLocaleDateString('en-LK')}</strong>
+                          </div>
+                          <Link
+                            className="text-link"
+                            to={`/track-order?orderNumber=${encodeURIComponent(order.orderNumber)}`}
+                          >
+                            TRACK
+                          </Link>
+                        </article>
+                      ))}
+                      {nextCursor && (
+                        <button
+                          className="account-load-orders"
+                          type="button"
+                          disabled={ordersLoading}
+                          onClick={() => void loadMoreOrders()}
+                        >
+                          {ordersLoading ? 'LOADING…' : 'LOAD MORE'}
+                        </button>
+                      )}
+                    </>
                   )}
-                </>
+                </section>
               )}
-            </section>
-          </>
+            </div>
+          </div>
         ) : (
           <>
             <p className="eyebrow">MY ACCOUNT</p>
@@ -638,7 +769,6 @@ export function AccountPage() {
             )}
           </>
         )}
-        {session && error && <p className="account-error" role="alert">{error}</p>}
       </section>
     </main>
   );

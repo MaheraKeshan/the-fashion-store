@@ -9,6 +9,7 @@ import {
   customerLoginSchema,
   customerRegistrationSchema,
   updateCustomerProfileSchema,
+  updateCustomerMarketingPreferencesSchema,
   updateCustomerAddressSchema,
   changeCustomerPasswordSchema,
   deleteCustomerAccountSchema,
@@ -216,6 +217,7 @@ customerAuthRouter.get('/session', requireCustomer, (_req, res) => {
         name: actor.name,
         email: actor.email,
         ...(actor.phone && { phone: actor.phone }),
+        marketingEmailOptIn: actor.marketingEmailOptIn,
         ...(actor.deliveryAddress && { deliveryAddress: actor.deliveryAddress }),
       },
       csrfToken,
@@ -304,6 +306,33 @@ customerAuthRouter.patch('/profile', requireSameOrigin, requireCustomer, async (
     next(error);
   }
 });
+
+customerAuthRouter.patch(
+  '/marketing-preferences',
+  requireSameOrigin,
+  requireCustomer,
+  async (req, res, next) => {
+    try {
+      const input = updateCustomerMarketingPreferencesSchema.parse(req.body);
+      const { actor } = getCustomerContext(res);
+      const emailOptIn = await customerAuthService.updateMarketingEmailPreference(
+        actor.id,
+        input.emailOptIn,
+      );
+      res.status(200).json({ success: true, data: { emailOptIn } });
+    } catch (error) {
+      if (error instanceof ZodError) {
+        res.status(400).json({
+          success: false,
+          message: 'Choose a valid email marketing preference.',
+          errors: error.issues,
+        });
+        return;
+      }
+      next(error);
+    }
+  },
+);
 
 customerAuthRouter.patch(
   '/delivery-address',

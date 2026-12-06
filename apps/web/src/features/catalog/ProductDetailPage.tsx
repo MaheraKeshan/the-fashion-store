@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ShoppingBagLink } from '../cart/ShoppingBagLink';
 import { useCartStore } from '../cart/cartStore';
-import { fetchProductBySlug } from './productApi';
+import { fetchProductBySlug, fetchProducts } from './productApi';
 import { WishlistButton } from '../wishlist/WishlistButton';
 
 const priceFormatter = new Intl.NumberFormat('en-LK', {
@@ -11,6 +11,17 @@ const priceFormatter = new Intl.NumberFormat('en-LK', {
   currency: 'LKR',
   maximumFractionDigits: 0,
 });
+
+function getColorSwatch(color: string) {
+  const normalizedColor = color.toLowerCase();
+  if (normalizedColor.includes('blue') || normalizedColor.includes('wash')) return '#536f8b';
+  if (normalizedColor.includes('black') || normalizedColor.includes('charcoal')) return '#292521';
+  if (normalizedColor.includes('white') || normalizedColor.includes('cream')) return '#f2eee5';
+  if (normalizedColor.includes('green')) return '#687a59';
+  if (normalizedColor.includes('red') || normalizedColor.includes('burgundy')) return '#8f5149';
+  if (normalizedColor.includes('gray') || normalizedColor.includes('grey')) return '#858585';
+  return '#c8bba8';
+}
 
 export function ProductDetailPage() {
   const { slug } = useParams();
@@ -22,6 +33,11 @@ export function ProductDetailPage() {
     queryKey: ['product', slug],
     queryFn: () => fetchProductBySlug(slug ?? ''),
     enabled: Boolean(slug),
+  });
+  const relatedProductsQuery = useQuery({
+    queryKey: ['related-products', productQuery.data?._id],
+    queryFn: () => fetchProducts({ gender: productQuery.data?.gender }),
+    enabled: Boolean(productQuery.data),
   });
 
   if (productQuery.isPending) {
@@ -63,17 +79,27 @@ export function ProductDetailPage() {
   const existingQuantity =
     cartItems.find((item) => item.variantId === selectedVariant._id)?.quantity ?? 0;
   const isPlusSize = product.collections.some((collection) => collection.slug === 'plus-size');
+  const colors = [...new Set(product.variants.map((variant) => variant.color))];
+  const colorVariants = product.variants.filter((variant) => variant.color === selectedVariant.color);
+  const availableSizes = colorVariants
+    .filter((variant) => variant.stockQuantity > 0)
+    .map((variant) => variant.size);
+  const relatedProducts =
+    relatedProductsQuery.data?.data.filter((item) => item._id !== product._id).slice(0, 4) ?? [];
 
   return (
     <main className="product-detail-page">
       <header className="product-detail-header">
-        <Link className="product-detail-back" to="/">
-          ← CONTINUE SHOPPING
-        </Link>
         <Link className="wordmark" to="/" aria-label="The Fashion Store home">
           <span>THE FASHION STORE</span>
           <small>BAMBALAPITIYA · COLOMBO</small>
         </Link>
+        <nav className="product-detail-nav" aria-label="Collections">
+          <Link to="/#new-arrivals">WOMEN</Link>
+          <Link to="/#new-arrivals">MEN</Link>
+          <Link to="/#new-arrivals">KIDS</Link>
+          <Link to="/#new-arrivals">NEW ARRIVALS</Link>
+        </nav>
         <ShoppingBagLink />
       </header>
 
@@ -119,20 +145,50 @@ export function ProductDetailPage() {
               </p>
             )}
           {isPlusSize && <span className="product-detail-label">PLUS SIZE</span>}
-          <p className="product-detail-description">{product.description}</p>
+          <div className="product-option-group">
+            <div className="product-option-heading">
+              <span>COLOR</span>
+              <strong>{selectedVariant.color}</strong>
+            </div>
+            <div className="color-options">
+              {colors.map((color) => (
+                <button
+                  key={color}
+                  className={`color-option ${color === selectedVariant.color ? 'color-option-selected' : ''}`}
+                  type="button"
+                  aria-label={`Select ${color} color`}
+                  aria-pressed={color === selectedVariant.color}
+                  onClick={() => {
+                    const nextVariant =
+                      product.variants.find(
+                        (variant) => variant.color === color && variant.stockQuantity > 0,
+                      ) ?? product.variants.find((variant) => variant.color === color);
+                    if (nextVariant) {
+                      setSelectedVariantId(nextVariant._id);
+                      setAddedToBag(false);
+                    }
+                  }}
+                >
+                  <span
+                    className="color-option-swatch"
+                    style={{ backgroundColor: getColorSwatch(color) }}
+                    aria-hidden="true"
+                  />
+                  <span>{color}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <fieldset className="variant-picker">
             <legend>
-              Select size and colour{' '}
-              <span>
-                ({selectedVariant.size} / {selectedVariant.color})
-              </span>
+              SELECT SIZE <span>({selectedVariant.size})</span>
             </legend>
-            <div className="variant-options">
-              {product.variants.map((variant) => (
+            <div className="size-options">
+              {colorVariants.map((variant) => (
                 <button
                   key={variant._id}
-                  className={`variant-option ${selectedVariant._id === variant._id ? 'variant-option-selected' : ''}`}
+                  className={`size-option ${selectedVariant._id === variant._id ? 'size-option-selected' : ''}`}
                   type="button"
                   aria-pressed={selectedVariant._id === variant._id}
                   disabled={variant.stockQuantity === 0}
@@ -141,8 +197,7 @@ export function ProductDetailPage() {
                     setAddedToBag(false);
                   }}
                 >
-                  <span>{variant.size}</span>
-                  <span>{variant.color}</span>
+                  {variant.size}
                   {variant.stockQuantity === 0 && <span className="sr-only">, sold out</span>}
                 </button>
               ))}
@@ -178,17 +233,69 @@ export function ProductDetailPage() {
               Added to your bag.
             </p>
           )}
-          <div className="product-detail-meta">
-            <span>COLOUR</span>
-            <strong>{selectedVariant.color}</strong>
+          <div className="product-detail-accordions">
+            <details className="product-detail-accordion">
+              <summary>PRODUCT DETAILS</summary>
+              <div>
+                <p>{product.description}</p>
+                {product.tags.length > 0 && <p>{product.tags.join(' · ')}</p>}
+              </div>
+            </details>
+            <details className="product-detail-accordion">
+              <summary>SIZE & AVAILABILITY</summary>
+              <p>
+                Available sizes in {selectedVariant.color}:{' '}
+                {availableSizes.length > 0 ? availableSizes.join(', ') : 'Currently unavailable'}
+              </p>
+            </details>
           </div>
-          {product.tags.length > 0 && (
-            <div className="product-detail-meta">
-              <span>DETAILS</span>
-              <strong>{product.tags.join(' · ')}</strong>
-            </div>
-          )}
         </div>
+      </section>
+
+      <section className="related-products" aria-labelledby="related-products-heading">
+        <div className="related-products-heading">
+          <p className="eyebrow">THE EVERYDAY EDIT</p>
+          <h2 id="related-products-heading">YOU MAY ALSO LIKE</h2>
+        </div>
+        {relatedProductsQuery.isPending ? (
+          <p className="related-products-message" role="status">
+            Finding more pieces for you…
+          </p>
+        ) : relatedProductsQuery.isError ? (
+          <p className="related-products-message" role="alert">
+            {relatedProductsQuery.error.message}
+          </p>
+        ) : relatedProducts.length > 0 ? (
+          <div className="related-product-grid">
+            {relatedProducts.map((relatedProduct) => {
+              const image = relatedProduct.images[0];
+              const startingVariant = relatedProduct.variants.reduce((lowest, variant) =>
+                variant.price < lowest.price ? variant : lowest,
+              );
+
+              return (
+                <article className="related-product-card" key={relatedProduct._id}>
+                  <Link
+                    className="related-product-image"
+                    to={`/products/${encodeURIComponent(relatedProduct.slug)}`}
+                  >
+                    {image ? (
+                      <img src={image.url} alt={image.alt} loading="lazy" decoding="async" />
+                    ) : (
+                      <span>THE FASHION STORE</span>
+                    )}
+                  </Link>
+                  <div className="related-product-details">
+                    <Link to={`/products/${encodeURIComponent(relatedProduct.slug)}`}>
+                      {relatedProduct.name}
+                    </Link>
+                    <span>From {priceFormatter.format(startingVariant.price)}</span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : null}
       </section>
     </main>
   );

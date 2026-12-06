@@ -29,7 +29,11 @@ export function AccountPopover({ session, sessionError, onClose }: AccountPopove
     >
       <header className="account-popover-header">
         <h2 id="account-popover-heading">
-          {session ? 'Your account' : 'Sign in or create account'}
+          {session === undefined
+            ? 'Checking your account'
+            : session
+              ? 'Your account'
+              : 'Sign in or create account'}
         </h2>
         <button
           className="account-popover-close"
@@ -41,7 +45,11 @@ export function AccountPopover({ session, sessionError, onClose }: AccountPopove
         </button>
       </header>
 
-      {session ? (
+      {session === undefined ? (
+        <p className="account-popover-intro" role="status">
+          Checking your account…
+        </p>
+      ) : session ? (
         <>
           <p className="account-popover-signed-in">
             Signed in as <strong>{session.user.email}</strong>

@@ -7,7 +7,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { Route, Routes, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
 import { CollectionPage } from './features/catalog/CollectionPage';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
@@ -38,7 +38,6 @@ type ApiHealth = {
 };
 
 function HomePage() {
-  const navigate = useNavigate();
   const { session, sessionError } = useCustomerSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
@@ -216,18 +215,13 @@ function HomePage() {
               ref={accountTriggerRef}
               className="icon-button account-button"
               type="button"
-              aria-label={session ? 'My account' : 'Sign in or create account'}
-              aria-haspopup={session ? undefined : 'dialog'}
-              aria-expanded={session ? undefined : accountPopoverOpen}
-              aria-controls={!session && accountPopoverOpen ? 'account-popover' : undefined}
+              aria-label={session ? 'My account menu' : 'Sign in or create account'}
+              aria-haspopup="dialog"
+              aria-expanded={accountPopoverOpen}
+              aria-controls={accountPopoverOpen ? 'account-popover' : undefined}
               onClick={() => {
                 setMenuOpen(false);
-                if (session) {
-                  setAccountPopoverOpen(false);
-                  navigate('/account');
-                } else {
-                  setAccountPopoverOpen((open) => !open);
-                }
+                setAccountPopoverOpen((open) => !open);
               }}
             >
               <UserRound />

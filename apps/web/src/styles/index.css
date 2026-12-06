@@ -771,12 +771,6 @@ input:focus-visible {
   .nav-right {
     gap: 9px;
   }
-  .account-button {
-    display: none;
-  }
-  .account-menu {
-    display: none;
-  }
   .hero {
     min-height: 590px;
     height: calc(82svh - 72px);
@@ -3937,6 +3931,7 @@ body {
   padding: 24px;
   background: rgba(15, 14, 13, 0.72);
   backdrop-filter: blur(8px);
+  animation: popup-overlay-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .search-dialog {
@@ -3947,6 +3942,21 @@ body {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+  transform-origin: center top;
+  animation: popup-dialog-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes popup-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes popup-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
 }
 
 .search-dialog-field {
@@ -4085,8 +4095,15 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .search-collection img {
+  .search-collection img,
+  .search-overlay,
+  .search-dialog {
     transition: none;
+  }
+
+  .search-overlay,
+  .search-dialog {
+    animation: popup-overlay-in 240ms ease-out both;
   }
 }
 
@@ -5768,7 +5785,7 @@ body {
   display: flex;
   justify-content: flex-end;
   background: rgba(0, 0, 0, 0.52);
-  animation: cart-drawer-fade-in 180ms ease-out both;
+  animation: cart-drawer-fade-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .cart-drawer {
@@ -5781,7 +5798,8 @@ body {
   background: #fff;
   color: var(--ink);
   box-shadow: -12px 0 36px rgba(0, 0, 0, 0.12);
-  animation: cart-drawer-slide-in 220ms cubic-bezier(0.2, 0.65, 0.3, 1) both;
+  transform-origin: right center;
+  animation: cart-drawer-appear 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .cart-drawer-header {
@@ -6168,13 +6186,18 @@ body {
 
 @keyframes cart-drawer-fade-in {
   from {
-    background: rgba(0, 0, 0, 0);
+    opacity: 0;
   }
 }
 
-@keyframes cart-drawer-slide-in {
+@keyframes cart-drawer-appear {
   from {
-    transform: translateX(100%);
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -6185,9 +6208,16 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cart-drawer-backdrop,
-  .cart-drawer {
-    animation: none;
+  .cart-drawer-backdrop {
+    animation-duration: 240ms;
+    animation-timing-function: ease-out;
+  }
+
+  .cart-drawer,
+  .account-popover {
+    animation-name: popup-overlay-in;
+    animation-duration: 300ms;
+    animation-timing-function: ease-out;
   }
 }
 
@@ -6211,6 +6241,15 @@ body {
   background: #fff;
   color: var(--ink);
   box-shadow: 0 18px 54px rgba(29, 27, 24, 0.2);
+  transform-origin: top right;
+  animation: account-popover-in 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes account-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
 }
 
 .account-popover-header {

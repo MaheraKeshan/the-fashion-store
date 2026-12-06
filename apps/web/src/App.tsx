@@ -35,10 +35,18 @@ type ApiHealth = {
 
 function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [headerScrolled, setHeaderScrolled] = useState(false);
   const [apiStatus, setApiStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [dbStatus, setDbStatus] = useState('Checking');
   const [gender, setGender] = useState<ProductGender>();
   const [isPlusSize, setIsPlusSize] = useState(false);
+
+  useEffect(() => {
+    const updateHeader = () => setHeaderScrolled(window.scrollY > 64);
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, { passive: true });
+    return () => window.removeEventListener('scroll', updateHeader);
+  }, []);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -75,14 +83,7 @@ function HomePage() {
 
   return (
     <main>
-      <div className="announcement">
-        <span>COLOMBO · EVERYDAY STYLE, CONSIDERED.</span>
-        <a className="announcement-right" href="#collections">
-          DISCOVER THE EDIT <ArrowRight size={12} />
-        </a>
-      </div>
-
-      <header className="site-header">
+      <header className={`site-header home-site-header${headerScrolled ? ' is-scrolled' : ''}`}>
         <button
           className="icon-button mobile-menu"
           aria-label={menuOpen ? 'Close menu' : 'Open menu'}
@@ -92,6 +93,10 @@ function HomePage() {
         >
           {menuOpen ? <X /> : <Menu />}
         </button>
+        <Link className="wordmark" to="/" aria-label="The Fashion Store home">
+          <span>THE FASHION STORE</span>
+          <small>BAMBALAPITIYA · COLOMBO</small>
+        </Link>
         <nav
           className={`nav-left ${menuOpen ? 'nav-open' : ''}`}
           id="primary-navigation"
@@ -109,6 +114,9 @@ function HomePage() {
           <a href="#new-arrivals" onClick={selectPlusSize}>
             PLUS SIZE
           </a>
+          <a href="#new-arrivals" onClick={() => setMenuOpen(false)}>
+            NEW ARRIVALS
+          </a>
           <Link className="mobile-nav-link" to="/account" onClick={() => setMenuOpen(false)}>
             MY ACCOUNT
           </Link>
@@ -116,10 +124,6 @@ function HomePage() {
             TRACK AN ORDER
           </Link>
         </nav>
-        <Link className="wordmark" to="/" aria-label="The Fashion Store home">
-          <span>THE FASHION STORE</span>
-          <small>BAMBALAPITIYA · COLOMBO</small>
-        </Link>
         <div className="nav-right">
           <button
             className="icon-button"

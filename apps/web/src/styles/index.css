@@ -1,16 +1,16 @@
 @import 'tailwindcss';
 
 :root {
-  font-family: 'DM Sans', sans-serif;
-  color: #191919;
-  background: #f8f7f3;
+  font-family: 'Inter', sans-serif;
+  color: #292521;
+  background: #f7f4ef;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  --ivory: #f8f7f3;
-  --ink: #191919;
-  --muted: #77736d;
-  --bronze: #a88965;
+  --ivory: #f7f4ef;
+  --ink: #292521;
+  --muted: #71695f;
+  --bronze: #9a5743;
 }
 * {
   box-sizing: border-box;
@@ -32,19 +32,19 @@ button {
 .announcement {
   height: 32px;
   background: var(--ink);
-  color: #f8f7f3;
+  color: var(--ivory);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 32px;
-  font-size: 9px;
-  letter-spacing: 1.5px;
+  font-size: 10px;
+  letter-spacing: 1.1px;
 }
 .announcement-right {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #d6c8b6;
+  color: #d7c6b4;
 }
 .site-header {
   height: 88px;
@@ -65,9 +65,9 @@ button {
 .nav-left a,
 .footer-links a,
 .footer-links span {
-  font-size: 10px;
-  letter-spacing: 1.1px;
-  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.6px;
+  font-weight: 500;
 }
 .nav-left a:hover,
 .footer-links a:hover {
@@ -86,8 +86,8 @@ button {
   font-weight: 700;
 }
 .wordmark small {
-  font-size: 8px;
-  letter-spacing: 2px;
+  font-size: 9px;
+  letter-spacing: 1.5px;
   color: var(--muted);
 }
 .nav-right {
@@ -148,24 +148,25 @@ button {
   max-width: 520px;
 }
 .eyebrow {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 2px;
+  letter-spacing: 1.6px;
   line-height: 1.6;
 }
 .hero h1,
 .inclusive-content h2 {
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(58px, 7.3vw, 104px);
-  line-height: 0.98;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(64px, 7vw, 96px);
+  line-height: 0.94;
   font-weight: 500;
-  letter-spacing: -2px;
+  letter-spacing: -1.2px;
   margin: 24px 0;
 }
 .hero h1 em,
 .intro-section h2 em,
 .inclusive-content h2 em {
-  font-weight: 500;
+  font-weight: 900;
+  font-style: italic;
 }
 .hero-copy {
   font-size: 14px;
@@ -183,9 +184,9 @@ button {
   padding: 0 22px;
   background: var(--ivory);
   color: var(--ink);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
   transition:
     background 0.2s,
     transform 0.2s;
@@ -201,8 +202,8 @@ button {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 9px;
-  letter-spacing: 1px;
+  font-size: 10px;
+  letter-spacing: 0.8px;
 }
 .index-line {
   width: 55px;
@@ -213,8 +214,8 @@ button {
   position: absolute;
   left: 5%;
   bottom: 25px;
-  font-size: 8px;
-  letter-spacing: 1.6px;
+  font-size: 9px;
+  letter-spacing: 1.2px;
 }
 .intro-section {
   text-align: center;
@@ -224,15 +225,15 @@ button {
   color: var(--bronze);
 }
 .intro-section h2 {
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(36px, 4vw, 54px);
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(36px, 4vw, 56px);
   font-weight: 500;
   line-height: 1.15;
   margin: 22px 0 16px;
 }
 .intro-section > p:last-child {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 .category-section,
 .new-arrivals {
@@ -249,16 +250,16 @@ button {
   margin-bottom: 8px;
 }
 .section-heading h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Cormorant Garamond', serif;
   font-weight: 500;
-  font-size: 36px;
+  font-size: clamp(34px, 3vw, 44px);
   margin: 0;
 }
 .text-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 1.2px;
   font-weight: 700;
   padding-bottom: 7px;
@@ -302,14 +303,14 @@ button {
   z-index: 1;
 }
 .category-card span {
-  font-size: 9px;
-  letter-spacing: 1.5px;
+  font-size: 10px;
+  letter-spacing: 1px;
   margin-bottom: 8px;
 }
 .category-card strong {
-  font-family: 'Playfair Display', serif;
-  font-size: 27px;
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(24px, 2.1vw, 30px);
+  font-weight: 600;
 }
 .new-arrivals {
   padding-top: 15px;
@@ -329,8 +330,8 @@ button {
   text-align: center;
 }
 .editorial-placeholder span {
-  font-family: 'Playfair Display', serif;
-  font-size: 26px;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 25px;
 }
 .editorial-placeholder p {
   color: var(--muted);
@@ -609,8 +610,8 @@ input:focus-visible {
   background: white;
 }
 .footer {
-  background: #191919;
-  color: #f8f7f3;
+  background: var(--ink);
+  color: var(--ivory);
   padding: 55px 6% 25px;
 }
 .footer-top {
@@ -625,7 +626,7 @@ input:focus-visible {
   font-weight: 700;
 }
 .footer-top p {
-  color: #aaa49b;
+  color: #c1b9af;
   font-size: 11px;
 }
 .footer-links {
@@ -635,14 +636,14 @@ input:focus-visible {
   color: #d5d0c8;
 }
 .footer-links span:first-child {
-  color: #a88965;
+  color: #c2b9a7;
 }
 .footer-bottom {
   border-top: 1px solid #393939;
   padding-top: 20px;
   display: flex;
   justify-content: space-between;
-  color: #96918a;
+  color: #c1b9af;
   font-size: 8px;
   letter-spacing: 1.2px;
 }
@@ -653,7 +654,7 @@ input:focus-visible {
   border-top: 1px solid #393939;
   margin-top: 22px;
   padding-top: 14px;
-  color: #8d8982;
+  color: #c1b9af;
   font-size: 8px;
   letter-spacing: 1px;
 }
@@ -685,7 +686,7 @@ input:focus-visible {
 }
 @media (max-width: 650px) {
   .announcement {
-    font-size: 8px;
+    font-size: 10px;
     gap: 10px;
   }
   .announcement-right {
@@ -746,7 +747,7 @@ input:focus-visible {
     right: 5%;
   }
   .hero h1 {
-    font-size: 68px;
+      font-size: clamp(38px, 11vw, 56px);
   }
   .hero-caption {
     left: 7%;
@@ -978,9 +979,9 @@ input:focus-visible {
 .product-detail-info h1,
 .product-detail-message h1 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(34px, 4vw, 52px);
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(30px, 3.4vw, 44px);
+  font-weight: 700;
   line-height: 1.08;
 }
 .product-detail-brand {
@@ -1213,9 +1214,9 @@ input:focus-visible {
 }
 .wishlist-content h1 {
   margin: 12px 0 38px;
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(42px, 6vw, 72px);
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 700;
 }
 .wishlist-empty {
   min-height: 260px;
@@ -1293,9 +1294,9 @@ input:focus-visible {
 }
 .account-card h1 {
   margin: 12px 0 24px;
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(36px, 5vw, 54px);
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 700;
 }
 .account-email {
   color: var(--muted);
@@ -1497,9 +1498,9 @@ input:focus-visible {
 }
 .account-section-heading h2 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .account-address-summary {
   color: var(--muted);
@@ -1514,9 +1515,9 @@ input:focus-visible {
 .account-security h2,
 .account-sessions h3 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 24px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .account-sessions {
   margin-top: 18px;
@@ -1538,9 +1539,9 @@ input:focus-visible {
 }
 .account-orders h2 {
   margin: 0 0 18px;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 28px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .account-order {
   display: grid;
@@ -1631,9 +1632,9 @@ input:focus-visible {
 }
 .cart-content > h1 {
   margin: 0 0 38px;
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(36px, 5vw, 56px);
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 700;
 }
 .cart-layout {
   display: grid;
@@ -1854,9 +1855,9 @@ input:focus-visible {
 .admin-orders-content > h1,
 .order-confirmation h1 {
   margin: 0 0 34px;
-  font-family: 'Playfair Display', serif;
-  font-size: clamp(36px, 5vw, 56px);
-  font-weight: 500;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 700;
 }
 .checkout-layout {
   display: grid;
@@ -1878,8 +1879,9 @@ input:focus-visible {
   width: 100%;
   margin: 0 0 17px;
   padding: 0;
-  font-family: 'Playfair Display', serif;
-  font-size: 22px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
 }
 .checkout-form label,
 .admin-delivery-form > label:not(.admin-confirmation) {
@@ -1995,9 +1997,9 @@ input:focus-visible {
 }
 .order-tracking-result h2 {
   margin: 0 0 12px;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Manrope', sans-serif;
   font-size: 26px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .order-tracking-result p:not(.eyebrow) {
   margin: 5px 0;
@@ -2089,9 +2091,9 @@ input:focus-visible {
 }
 .admin-login-card h1 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Manrope', sans-serif;
   font-size: clamp(32px, 5vw, 44px);
-  font-weight: 500;
+  font-weight: 700;
 }
 .admin-login-intro {
   color: var(--muted);
@@ -2459,16 +2461,16 @@ input:focus-visible {
 
 :root {
   color-scheme: light;
-  --ivory: #f6f3ed;
-  --ink: #1d1b18;
-  --muted: #716b62;
-  --bronze: #987b59;
-  --surface: #fffdfa;
-  --surface-soft: #eeebe4;
-  --line: #dfd9cf;
+  --ivory: #f7f4ef;
+  --ink: #292521;
+  --muted: #71695f;
+  --bronze: #9a5743;
+  --surface: #fffdf8;
+  --surface-soft: #f0e9df;
+  --line: #e3dbd1;
   --danger: #8f5149;
   --success: #527a5d;
-  --shadow-soft: 0 16px 44px rgba(35, 29, 22, 0.08);
+  --shadow-soft: 0 16px 44px rgba(41, 37, 33, 0.1);
 }
 
 html {
@@ -2483,7 +2485,7 @@ body {
 }
 
 ::selection {
-  background: #d7c6ad;
+  background: #e3c4b2;
   color: var(--ink);
 }
 
@@ -2517,8 +2519,8 @@ textarea:focus-visible {
 .site-header {
   position: sticky;
   top: 0;
-  border-bottom: 1px solid rgba(29, 27, 24, 0.08);
-  background: rgba(246, 243, 237, 0.94);
+  border-bottom: 1px solid rgba(41, 37, 33, 0.1);
+  background: rgba(247, 244, 239, 0.94);
   backdrop-filter: blur(14px);
 }
 
@@ -2541,7 +2543,7 @@ textarea:focus-visible {
 }
 
 .icon-button:hover {
-  background: rgba(152, 123, 89, 0.1);
+  background: rgba(154, 87, 67, 0.08);
 }
 
 .hero {
@@ -2639,7 +2641,7 @@ textarea:focus-visible {
 }
 
 .section-heading h2 {
-  font-size: clamp(30px, 3.2vw, 44px);
+  font-size: clamp(27px, 2.7vw, 36px);
 }
 
 .product-grid {
@@ -2745,7 +2747,7 @@ textarea:focus-visible {
   top: 0;
   z-index: 5;
   min-height: 76px;
-  background: rgba(246, 243, 237, 0.96);
+  background: rgba(247, 244, 239, 0.96);
   backdrop-filter: blur(14px);
 }
 
@@ -2840,7 +2842,7 @@ textarea:focus-visible {
 }
 
 .cart-quantity button:hover:not(:disabled) {
-  background: rgba(152, 123, 89, 0.12);
+  background: rgba(154, 87, 67, 0.12);
 }
 
 .checkout-content,
@@ -3000,7 +3002,7 @@ textarea:focus-visible {
     overflow-y: auto;
     padding: 16px 22px 22px;
     border-bottom: 1px solid var(--line);
-    background: rgba(246, 243, 237, 0.98);
+    background: rgba(247, 244, 239, 0.98);
     backdrop-filter: blur(14px);
   }
 
@@ -3036,7 +3038,7 @@ textarea:focus-visible {
   }
 
   .hero h1 {
-    font-size: clamp(58px, 15vw, 78px);
+    font-size: clamp(38px, 11vw, 56px);
   }
 
   .category-section,
@@ -3352,4 +3354,395 @@ textarea:focus-visible {
     gap: 20px 14px;
     padding: 22px 5%;
   }
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  font-size: 15px;
+}
+
+.announcement {
+  font-size: 10px;
+}
+
+.nav-left a,
+.footer-links a,
+.footer-links span {
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.wordmark small {
+  font-size: 9px;
+  letter-spacing: 1.5px;
+}
+
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+}
+
+.hero h1 {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(64px, 5.55vw, 80px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.94;
+  letter-spacing: -0.06em;
+  text-transform: uppercase;
+}
+
+.inclusive-content h2 {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(48px, 5vw, 68px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 0.96;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+}
+
+.intro-section h2 {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(36px, 3.8vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1.05;
+}
+
+.section-heading h2 {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(24px, 2.1vw, 32px);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.category-card strong {
+  font-family: 'Inter', sans-serif;
+  font-size: clamp(20px, 1.8vw, 26px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.category-card span,
+.hero-index {
+  font-size: 10px;
+}
+
+.hero-caption {
+  font-size: 9px;
+}
+
+.primary-button,
+.light-button,
+.hero-secondary-button,
+.cart-add-button,
+.cart-checkout-button,
+.admin-order-action,
+.catalog-load-more {
+  font-size: 11px;
+  letter-spacing: 0.7px;
+}
+
+.primary-button {
+  background: var(--ink);
+  color: var(--ivory);
+}
+
+.primary-button:hover {
+  background: #7d4535;
+  color: white;
+}
+
+.hero .primary-button {
+  background: var(--ivory);
+  color: var(--ink);
+}
+
+.hero .primary-button:hover {
+  background: white;
+}
+
+.text-link,
+.filter-button,
+.catalog-clear-filters,
+.product-label,
+.product-sizes,
+.product-detail-back,
+.product-detail-label,
+.variant-option {
+  font-size: 11px;
+}
+
+.product-name-row h3,
+.product-name-row > span {
+  font-size: 14px;
+}
+
+.product-description,
+.product-compare-price,
+.catalog-result-count,
+.product-detail-brand,
+.product-detail-description,
+.product-detail-meta,
+.product-stock,
+.cod-payment-note,
+.checkout-summary .checkout-summary-item {
+  font-size: 13px;
+}
+
+.catalog-refinements label,
+.account-form label,
+.checkout-form label,
+.admin-delivery-form > label:not(.admin-confirmation) {
+  font-size: 12px;
+}
+
+.catalog-refinements input,
+.catalog-refinements select,
+.catalog-search input,
+.variant-option,
+.account-form input,
+.checkout-form input,
+.checkout-form select,
+.checkout-form textarea,
+.admin-delivery-form input:not([type='checkbox']),
+.admin-delivery-form textarea {
+  font-size: 14px;
+}
+
+.store-benefit strong {
+  font-size: 10px;
+}
+
+.store-benefit span {
+  font-size: 12px;
+}
+
+.store-benefits {
+  border-bottom-color: rgba(41, 37, 33, 0.14);
+}
+
+.section-heading .eyebrow::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  height: 1px;
+  margin: 0 9px 3px 0;
+  background: var(--bronze);
+}
+
+.cart-summary,
+.checkout-summary {
+  background: var(--surface-soft);
+  border-color: var(--line);
+}
+
+.account-card,
+.admin-login-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.admin-delivery-content > h1,
+.admin-orders-content > h1,
+.admin-login-card h1 {
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 700;
+}
+
+.hero-secondary-button {
+  border-color: rgba(247, 244, 239, 0.8);
+  font-size: 11px;
+  letter-spacing: 0.7px;
+}
+
+.footer-bottom,
+.dev-status {
+  font-size: 10px;
+}
+
+@media (max-width: 650px) {
+  .announcement {
+    font-size: 10px;
+  }
+
+  .nav-left a {
+    font-size: 12px;
+  }
+
+  .wordmark small {
+    font-size: 8px;
+  }
+
+  .hero h1 {
+    font-size: clamp(48px, 15vw, 64px);
+  }
+
+  .inclusive-content h2 {
+    font-size: clamp(42px, 12vw, 58px);
+  }
+
+  .section-heading .text-link {
+    font-size: 10px;
+  }
+
+  .product-name-row h3,
+  .product-name-row > span {
+    font-size: 14px;
+  }
+
+  .product-description {
+    font-size: 12px;
+  }
+
+  .product-label {
+    font-size: 9px;
+  }
+
+  .category-card strong {
+    font-size: clamp(22px, 7vw, 28px);
+  }
+
+  .footer-bottom,
+  .dev-status {
+    font-size: 9px;
+  }
+}
+
+.hero-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(19, 17, 15, 0.72),
+    rgba(19, 17, 15, 0.24) 58%,
+    rgba(19, 17, 15, 0.04)
+  );
+}
+
+.category-card:after {
+  background: linear-gradient(transparent, rgba(19, 17, 15, 0.68));
+}
+
+.inclusive-overlay {
+  background: linear-gradient(90deg, rgba(19, 17, 15, 0.78), rgba(19, 17, 15, 0.12));
+}
+
+.product-image-wrap,
+.product-detail-gallery,
+.product-image-fallback,
+.editorial-placeholder,
+.catalog-message,
+.cart-empty,
+.cart-error,
+.order-confirmation {
+  background: var(--surface-soft);
+}
+
+.product-detail-header,
+.wishlist-header,
+.account-header {
+  border-color: var(--line);
+  background: var(--ivory);
+}
+
+.product-breadcrumb {
+  font-size: 10px;
+}
+
+.product-detail-meta {
+  border-color: var(--line);
+}
+
+.product-detail-meta span {
+  font-size: 10px;
+}
+
+.variant-option span + span {
+  font-size: 10px;
+}
+
+.cart-item-actions .cart-remove,
+.cart-clear,
+.wishlist-load-error button,
+.wishlist-unavailable-note button,
+.account-tabs button,
+.admin-header-label,
+.admin-nav,
+.admin-clear-access,
+.admin-order-pagination button {
+  font-size: 11px;
+}
+
+.cart-summary > div,
+.cart-summary > p,
+.checkout-summary .checkout-summary-item,
+.admin-order-details p,
+.admin-order-details address,
+.admin-order-details li {
+  font-size: 12px;
+}
+
+.admin-login-form label,
+.admin-order-toolbar label,
+.admin-order-details h2,
+.admin-order-details strong,
+.admin-cancellation-form label {
+  font-size: 12px;
+}
+
+.admin-order-status,
+.admin-order-heading time,
+.admin-order-actions > span,
+.admin-order-pagination span,
+.admin-orders-empty,
+.admin-delivery-form small {
+  font-size: 11px;
+}
+
+.admin-order-card {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.admin-order-heading,
+.admin-order-actions {
+  border-color: var(--line);
+}
+
+.admin-order-details p,
+.admin-order-details address,
+.admin-order-details li {
+  color: var(--muted);
+}
+
+.footer-links span:first-child {
+  color: #d9ad95;
+}
+
+@media (max-width: 650px) {
+  .admin-nav,
+  .admin-header-label {
+    font-size: 10px;
+  }
+}
+
+#root,
+#root button,
+#root input,
+#root select,
+#root textarea,
+#root legend,
+#root h1,
+#root h2,
+#root h3,
+#root h4,
+#root h5,
+#root h6,
+#root .category-card strong,
+#root .editorial-placeholder span {
+  font-family: 'Inter', sans-serif;
 }

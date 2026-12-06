@@ -76,10 +76,10 @@ function HomePage() {
   return (
     <main>
       <div className="announcement">
-        <span>THE NEW SEASON, CONSIDERED.</span>
-        <span className="announcement-right">
-          DISCOVER THE COLLECTION <ArrowRight size={12} />
-        </span>
+        <span>COLOMBO · EVERYDAY STYLE, CONSIDERED.</span>
+        <a className="announcement-right" href="#collections">
+          DISCOVER THE EDIT <ArrowRight size={12} />
+        </a>
       </div>
 
       <header className="site-header">
@@ -144,15 +144,15 @@ function HomePage() {
       <section className="hero">
         <img
           className="hero-image"
-          src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=2200&q=85"
-          alt="Contemporary fashion editorial campaign"
+          src="https://images.unsplash.com/photo-1609377375732-7abb74e435d9?auto=format&fit=crop&w=2200&h=1150&crop=focalpoint&fp-x=0.5&fp-y=0.6&fp-z=1.0&q=85"
+          alt="Two athletes in sportswear standing on outdoor steps"
           loading="eager"
           decoding="async"
           fetchPriority="high"
         />
         <div className="hero-shade" />
         <div className="hero-content">
-          <p className="eyebrow">A NEW PERSPECTIVE ON EVERYDAY STYLE</p>
+          <p className="eyebrow">A COLOMBO TAKE ON EVERYDAY STYLE</p>
           <h1>
             Style that
             <br />

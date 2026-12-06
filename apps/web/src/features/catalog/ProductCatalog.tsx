@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   fetchProducts,
@@ -8,6 +9,7 @@ import {
   type ProductSort,
 } from './productApi';
 import { WishlistButton } from '../wishlist/WishlistButton';
+import { getColorSwatch } from './productColors';
 
 interface ProductCatalogProps {
   gender?: ProductGender;
@@ -16,11 +18,13 @@ interface ProductCatalogProps {
   categoryId?: string;
   searchInput: string;
   onSearchInputChange: (value: string) => void;
-  onGenderChange: (gender?: ProductGender) => void;
-  onPlusSizeChange: (isPlusSize: boolean) => void;
+  onGenderChange?: (gender?: ProductGender) => void;
+  onPlusSizeChange?: (isPlusSize: boolean) => void;
   showGenderFilters?: boolean;
   showGenderFilterInSidebar?: boolean;
-  layout?: 'inline' | 'collection';
+  layout?: 'inline' | 'collection' | 'carousel';
+  carouselTitle?: string;
+  carouselLink?: string;
   enabled?: boolean;
 }
 
@@ -45,8 +49,15 @@ const priceFormatter = new Intl.NumberFormat('en-LK', {
   maximumFractionDigits: 0,
 });
 
-function ProductCard({ product }: { product: Product }) {
+function ProductCard({
+  product,
+  showCarouselDetails = false,
+}: {
+  product: Product;
+  showCarouselDetails?: boolean;
+}) {
   const image = product.images[0];
+  const colors = [...new Set(product.variants.map((variant) => variant.color))];
   const availableSizes = [
     ...new Set(
       product.variants
@@ -81,7 +92,8 @@ function ProductCard({ product }: { product: Product }) {
             </div>
           )}
         </Link>
-        {isPlusSize && <span className="product-label">PLUS SIZE</span>}
+        {showCarouselDetails && <span className="product-label product-label-new">NEW</span>}
+        {isPlusSize && !showCarouselDetails && <span className="product-label">PLUS SIZE</span>}
         {!isAvailable && <span className="product-label product-label-muted">SOLD OUT</span>}
         <WishlistButton
           slug={product.slug}
@@ -89,23 +101,49 @@ function ProductCard({ product }: { product: Product }) {
           className="product-wishlist-button"
         />
       </div>
-      <div className="product-card-info">
-        <div className="product-name-row">
+      {showCarouselDetails ? (
+        <div className="product-card-info product-card-info-carousel">
+          {colors.length > 0 && (
+            <div
+              className="product-color-swatches"
+              role="img"
+              aria-label={`Available colors: ${colors.join(', ')}`}
+            >
+              {colors.map((color) => (
+                <span
+                  className="product-color-swatch"
+                  key={color}
+                  style={{ backgroundColor: getColorSwatch(color) }}
+                  aria-hidden="true"
+                />
+              ))}
+            </div>
+          )}
           <h3>
             <Link to={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</Link>
           </h3>
-          <span>From {priceFormatter.format(startingVariant.price)}</span>
+          <p className="product-carousel-color">{startingVariant.color}</p>
+          <p className="product-carousel-price">{priceFormatter.format(startingVariant.price)}</p>
         </div>
-        {startingVariant.compareAtPrice !== undefined &&
-          startingVariant.compareAtPrice > startingVariant.price && (
-            <p className="product-compare-price">
-              <span className="sr-only">Was </span>
-              {priceFormatter.format(startingVariant.compareAtPrice)}
-            </p>
-          )}
-        <p className="product-description">{product.description}</p>
-        {isAvailable && <p className="product-sizes">Sizes {availableSizes.join(' · ')}</p>}
-      </div>
+      ) : (
+        <div className="product-card-info">
+          <div className="product-name-row">
+            <h3>
+              <Link to={`/products/${encodeURIComponent(product.slug)}`}>{product.name}</Link>
+            </h3>
+            <span>From {priceFormatter.format(startingVariant.price)}</span>
+          </div>
+          {startingVariant.compareAtPrice !== undefined &&
+            startingVariant.compareAtPrice > startingVariant.price && (
+              <p className="product-compare-price">
+                <span className="sr-only">Was </span>
+                {priceFormatter.format(startingVariant.compareAtPrice)}
+              </p>
+            )}
+          <p className="product-description">{product.description}</p>
+          {isAvailable && <p className="product-sizes">Sizes {availableSizes.join(' · ')}</p>}
+        </div>
+      )}
     </article>
   );
 }
@@ -122,6 +160,8 @@ export function ProductCatalog({
   showGenderFilters = true,
   showGenderFilterInSidebar = false,
   layout = 'inline',
+  carouselTitle = 'Latest arrivals',
+  carouselLink,
   enabled = true,
 }: ProductCatalogProps) {
   const [search, setSearch] = useState('');
@@ -131,6 +171,7 @@ export function ProductCatalog({
   const [maxPriceInput, setMaxPriceInput] = useState('');
   const [sort, setSort] = useState<ProductSort>('newest');
   const [inStockOnly, setInStockOnly] = useState(false);
+  const productCarouselRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => setSearch(searchInput.trim()), 250);
@@ -205,8 +246,8 @@ export function ProductCatalog({
     setMaxPriceInput('');
     setSort('newest');
     setInStockOnly(false);
-    onGenderChange(showGenderFilters || showGenderFilterInSidebar ? undefined : gender);
-    onPlusSizeChange(showGenderFilters ? false : isPlusSize);
+    onGenderChange?.(showGenderFilters || showGenderFilterInSidebar ? undefined : gender);
+    onPlusSizeChange?.(showGenderFilters ? false : isPlusSize);
   };
   const setSortValue = (value: string) => {
     if (value === 'newest' || value === 'price-asc' || value === 'price-desc') {
@@ -233,6 +274,12 @@ export function ProductCatalog({
       {query.isFetchingNextPage ? 'LOADING…' : 'LOAD MORE'}
     </button>
   );
+  const scrollProductCarousel = (direction: -1 | 1) => {
+    const carousel = productCarouselRef.current;
+    if (carousel) {
+      carousel.scrollBy({ left: direction * carousel.clientWidth * 0.8, behavior: 'smooth' });
+    }
+  };
   const resultContent = filterError ? (
     <p className="catalog-filter-error" role="alert">
       {filterError}
@@ -274,9 +321,16 @@ export function ProductCatalog({
           {query.error.message}
         </p>
       )}
-      <div className="product-grid">
+      <div
+        className={`product-grid${layout === 'carousel' ? ' product-carousel-track' : ''}`}
+        ref={layout === 'carousel' ? productCarouselRef : undefined}
+      >
         {visibleProducts.map((product) => (
-          <ProductCard key={product._id} product={product} />
+          <ProductCard
+            key={product._id}
+            product={product}
+            showCarouselDetails={layout === 'carousel'}
+          />
         ))}
       </div>
       {loadMoreButton}
@@ -295,8 +349,8 @@ export function ProductCatalog({
                 key={item.label}
                 aria-pressed={gender === item.value && !isPlusSize}
                 onClick={() => {
-                  onGenderChange(item.value);
-                  onPlusSizeChange(false);
+                  onGenderChange?.(item.value);
+                  onPlusSizeChange?.(false);
                 }}
               >
                 {item.label}
@@ -307,8 +361,8 @@ export function ProductCatalog({
               type="button"
               aria-pressed={isPlusSize}
               onClick={() => {
-                onGenderChange(undefined);
-                onPlusSizeChange(!isPlusSize);
+                onGenderChange?.(undefined);
+                onPlusSizeChange?.(!isPlusSize);
               }}
             >
               PLUS SIZE
@@ -316,7 +370,37 @@ export function ProductCatalog({
           </div>
         </div>
       )}
-      {layout === 'collection' ? (
+      {layout === 'carousel' ? (
+        <div className="home-product-carousel">
+          <div className="home-product-carousel-toolbar">
+            <h2 id="new-arrivals-heading">{carouselTitle}</h2>
+            <div className="home-product-carousel-actions">
+              {carouselLink && (
+                <Link className="home-product-carousel-link" to={carouselLink}>
+                  SHOP ALL <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              )}
+              <div className="home-rail-controls" aria-label="Scroll new arrivals">
+                <button
+                  type="button"
+                  aria-label="Previous new arrivals"
+                  onClick={() => scrollProductCarousel(-1)}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next new arrivals"
+                  onClick={() => scrollProductCarousel(1)}
+                >
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </div>
+          {resultContent}
+        </div>
+      ) : layout === 'collection' ? (
         <div className="collection-catalog-layout">
           <aside className="collection-filter-sidebar" aria-label="Filter products">
             <details className="collection-filter-group">
@@ -391,7 +475,7 @@ export function ProductCatalog({
                     const selected = sidebarGenders.find(
                       (option) => option.value === event.target.value,
                     );
-                    if (selected) onGenderChange(selected.value || undefined);
+                    if (selected) onGenderChange?.(selected.value || undefined);
                   }}
                 >
                   {sidebarGenders.map((option) => (

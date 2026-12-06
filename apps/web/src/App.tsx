@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
-  CreditCard,
   Heart,
-  MapPin,
   Menu,
-  PackageCheck,
   Search,
   UserRound,
   X,
@@ -14,6 +11,8 @@ import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
 import { CollectionPage } from './features/catalog/CollectionPage';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
+import { HomeCollectionRail } from './features/catalog/HomeCollectionRail';
+import { HomeShopByStyle } from './features/catalog/HomeShopByStyle';
 import { CartPage } from './features/cart/CartPage';
 import { ShoppingBagLink } from './features/cart/ShoppingBagLink';
 import { CheckoutPage } from './features/checkout/CheckoutPage';
@@ -22,7 +21,7 @@ import { AdminDeliveryPage } from './features/checkout/AdminDeliveryPage';
 import { AdminOrdersPage } from './features/checkout/AdminOrdersPage';
 import { AdminRouteGuard } from './features/admin/AdminAuth';
 import { AdminLoginPage } from './features/admin/AdminLoginPage';
-import { API_URL, type ProductGender } from './features/catalog/productApi';
+import { API_URL } from './features/catalog/productApi';
 import { WishlistPage } from './features/wishlist/WishlistPage';
 import { AccountPage } from './features/account/AccountPage';
 import { CustomerSessionProvider } from './features/account/customerSessionContext';
@@ -41,8 +40,6 @@ function HomePage() {
   const [searchInput, setSearchInput] = useState('');
   const [apiStatus, setApiStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [dbStatus, setDbStatus] = useState('Checking');
-  const [gender, setGender] = useState<ProductGender>();
-  const [isPlusSize, setIsPlusSize] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const searchDialogRef = useRef<HTMLDivElement>(null);
@@ -308,131 +305,131 @@ function HomePage() {
         <p className="hero-caption">THE EVERYDAY EDIT — 2026</p>
       </section>
 
-      <section className="store-benefits" aria-label="Shopping details">
-        <div className="store-benefit">
-          <CreditCard aria-hidden="true" />
-          <div>
-            <strong>PRICES IN LKR</strong>
-            <span>Clear local pricing</span>
-          </div>
-        </div>
-        <div className="store-benefit">
-          <MapPin aria-hidden="true" />
-          <div>
-            <strong>LOCAL DELIVERY</strong>
-            <span>See available areas at checkout</span>
-          </div>
-        </div>
-        <div className="store-benefit">
-          <PackageCheck aria-hidden="true" />
-          <div>
-            <strong>ORDER TRACKING</strong>
-            <span>Follow your order status online</span>
-          </div>
-        </div>
-        <div className="store-benefit">
-          <Heart aria-hidden="true" />
-          <div>
-            <strong>SAVE YOUR EDIT</strong>
-            <span>Sync favourites when signed in</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="intro-section">
-        <p className="eyebrow">THE FASHION STORE · COLOMBO</p>
-        <h2>
-          Good style should feel
-          <br />
-          <em>like your own.</em>
-        </h2>
-        <p>Discover considered everyday pieces, fresh essentials and styles for every shape.</p>
-      </section>
-
-      <section className="category-section" id="collections">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">FIND YOUR POINT OF VIEW</p>
-            <h2>Explore the collections</h2>
-          </div>
-          <Link to="/collections/new-arrivals" className="text-link">
-            VIEW ALL <ArrowRight size={14} />
-          </Link>
-        </div>
-        <div className="category-grid">
-          <Link className="category-card" to="/collections/womens-wear">
-            <img
-              src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85"
-              alt="Women's collection"
-              loading="lazy"
-              decoding="async"
-            />
-            <span>01 / WOMEN</span>
-            <strong>Everyday, elevated.</strong>
-          </Link>
-          <Link className="category-card" to="/collections/mens-wear">
-            <img
-              src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=85"
-              alt="Men's fashion collection"
-              loading="lazy"
-              decoding="async"
-            />
-            <span>02 / MEN</span>
-            <strong>Made for your rhythm.</strong>
-          </Link>
-          <Link className="category-card" to="/collections/kids-wear">
-            <img
-              src="https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85"
-              alt="Kids fashion collection"
-              loading="lazy"
-              decoding="async"
-            />
-            <span>03 / KIDS</span>
-            <strong>Little moments, big style.</strong>
-          </Link>
-        </div>
-      </section>
-
-      <section className="new-arrivals" id="new-arrivals">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">JUST LANDED</p>
-            <h2>The new edit</h2>
-          </div>
-          <Link to="/collections/new-arrivals" className="text-link">
-            VIEW ALL <ArrowRight size={14} />
-          </Link>
-        </div>
+      <section className="new-arrivals" id="new-arrivals" aria-labelledby="new-arrivals-heading">
         <ProductCatalog
-          gender={gender}
-          isPlusSize={isPlusSize}
+          collectionSlug="new-arrivals"
+          isPlusSize={false}
           searchInput={searchInput}
           onSearchInputChange={setSearchInput}
-          onGenderChange={setGender}
-          onPlusSizeChange={setIsPlusSize}
+          showGenderFilters={false}
+          layout="carousel"
+          carouselTitle="NEW COLLECTION + RESTOCKS"
+          carouselLink="/collections/new-arrivals"
         />
       </section>
 
-      <section className="inclusive-section" id="plus-size">
-        <img
-          src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1800&q=85"
-          alt="Inclusive contemporary fashion editorial"
-          loading="lazy"
-          decoding="async"
-        />
-        <div className="inclusive-overlay" />
-        <div className="inclusive-content">
-          <p className="eyebrow">STYLE WITHOUT LIMITS</p>
+      <section className="home-feature-banner" aria-label="The denim edit">
+        <picture>
+          <img
+            src="/images/home-denim-edit.jpg"
+            alt="Three women in denim outfits standing between vintage cars"
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+        <div className="home-feature-banner-shade" />
+        <div className="home-feature-banner-content">
+          <p className="eyebrow">THE DENIM EDIT</p>
           <h2>
-            Fashion for
+            Everyday
             <br />
-            <em>every body.</em>
+            <em>denim, redefined.</em>
           </h2>
-          <p>More choice. More confidence. Your style, your way.</p>
-          <Link to="/collections/plus-size" className="light-button">
-            EXPLORE PLUS SIZE <ArrowRight size={15} />
+          <Link className="light-button" to="/collections/womens-wear">
+            EXPLORE WOMEN'S WEAR <ArrowRight size={15} />
           </Link>
         </div>
+      </section>
+
+      <div id="collections">
+        <HomeCollectionRail gender="women" title="Shop Women's" />
+        <HomeCollectionRail gender="men" title="Shop Men's" />
+      </div>
+
+      <HomeShopByStyle />
+
+      <section className="home-feature-banner home-feature-banner-essentials" aria-label="Everyday essentials">
+        <picture>
+          <source
+            media="(max-width: 760px)"
+            srcSet="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&h=1100&q=85"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=2200&h=1150&q=85"
+            alt="Modern fashion styling for everyday wear"
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+        <div className="home-feature-banner-shade" />
+        <div className="home-feature-banner-content">
+          <p className="eyebrow">EVERYDAY ESSENTIALS</p>
+          <h2>
+            Considered
+            <br />
+            <em>from the start.</em>
+          </h2>
+          <Link className="light-button" to="/collections/womens-wear/everyday-essentials">
+            SHOP THE EDIT <ArrowRight size={15} />
+          </Link>
+        </div>
+      </section>
+
+      <section className="home-shoes-banner" aria-labelledby="home-shoes-title">
+        <picture>
+          <source
+            media="(max-width: 760px)"
+            srcSet="https://images.unsplash.com/photo-1495555961986-6d4c1ecb7be3?auto=format&fit=crop&w=900&h=1100&q=85"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1495555961986-6d4c1ecb7be3?auto=format&fit=crop&w=2200&h=700&q=85"
+            alt="A row of sneakers in a dramatic studio setting"
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+        <div className="home-shoes-banner-shade" />
+        <div className="home-shoes-banner-content">
+          <p className="eyebrow">THE FINISHING TOUCH</p>
+          <h2 id="home-shoes-title">Shop shoes.</h2>
+          <p>Our footwear edit is on its way.</p>
+          <span className="home-shoes-coming-soon" role="status">
+            COMING SOON
+          </span>
+        </div>
+      </section>
+
+      <section className="home-category-tiles" aria-label="Explore more collections">
+        <Link className="home-category-tile" to="/collections/womens-wear">
+          <img
+            src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=850&h=1060&q=85"
+            alt="Women's contemporary fashion"
+            loading="lazy"
+            decoding="async"
+          />
+          <span className="home-category-tile-shade" />
+          <span className="home-category-tile-label">SHOP WOMEN</span>
+        </Link>
+        <Link className="home-category-tile" to="/collections/mens-wear">
+          <img
+            src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=850&h=1060&q=85"
+            alt="Men's everyday fashion"
+            loading="lazy"
+            decoding="async"
+          />
+          <span className="home-category-tile-shade" />
+          <span className="home-category-tile-label">SHOP MEN</span>
+        </Link>
+        <Link className="home-category-tile" to="/collections/kids-wear">
+          <img
+            src="https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=850&h=1060&q=85"
+            alt="Kids enjoying a bright outdoor day"
+            loading="lazy"
+            decoding="async"
+          />
+          <span className="home-category-tile-shade" />
+          <span className="home-category-tile-label">SHOP KIDS</span>
+        </Link>
       </section>
 
       <footer className="footer">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CreditCard,
@@ -36,10 +36,15 @@ type ApiHealth = {
 function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
   const [apiStatus, setApiStatus] = useState<'checking' | 'online' | 'offline'>('checking');
   const [dbStatus, setDbStatus] = useState('Checking');
   const [gender, setGender] = useState<ProductGender>();
   const [isPlusSize, setIsPlusSize] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const searchDialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const updateHeader = () => setHeaderScrolled(window.scrollY > 64);
@@ -47,6 +52,44 @@ function HomePage() {
     window.addEventListener('scroll', updateHeader, { passive: true });
     return () => window.removeEventListener('scroll', updateHeader);
   }, []);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    searchInputRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSearchOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const focusableElements = searchDialogRef.current?.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled]), a[href]',
+      );
+      if (!focusableElements?.length) return;
+
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+      searchTriggerRef.current?.focus();
+    };
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -79,6 +122,14 @@ function HomePage() {
     setGender(undefined);
     setIsPlusSize(true);
     setMenuOpen(false);
+  };
+
+  const submitSearch = () => {
+    setSearchInput((value) => value.trim());
+    setSearchOpen(false);
+    window.requestAnimationFrame(() => {
+      document.getElementById('new-arrivals')?.scrollIntoView({ behavior: 'smooth' });
+    });
   };
 
   return (
@@ -126,11 +177,15 @@ function HomePage() {
         </nav>
         <div className="nav-right">
           <button
+            ref={searchTriggerRef}
             className="icon-button"
             aria-label="Search products"
+            aria-haspopup="dialog"
+            aria-expanded={searchOpen}
+            aria-controls="product-search-dialog"
             onClick={() => {
-              document.getElementById('new-arrivals')?.scrollIntoView({ behavior: 'smooth' });
-              window.setTimeout(() => document.getElementById('catalog-search')?.focus(), 350);
+              setMenuOpen(false);
+              setSearchOpen(true);
             }}
           >
             <Search />
@@ -144,6 +199,82 @@ function HomePage() {
           <ShoppingBagLink />
         </div>
       </header>
+
+      {searchOpen && (
+        <div
+          ref={searchDialogRef}
+          id="product-search-dialog"
+          className="search-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search products and collections"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSearchOpen(false);
+          }}
+        >
+          <div className="search-dialog">
+            <div className="search-dialog-field">
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    submitSearch();
+                  }
+                }}
+                placeholder="Search products or collections"
+                aria-label="Search products or collections"
+              />
+              <button
+                className="search-dialog-close"
+                type="button"
+                aria-label="Close search"
+                onClick={() => setSearchOpen(false)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            {searchInput.trim() && (
+              <p className="search-dialog-hint">PRESS ENTER TO VIEW MATCHING PRODUCTS</p>
+            )}
+            <div className="search-collections" aria-label="Browse collections">
+              <a
+                className="search-collection"
+                href="#new-arrivals"
+                onClick={() => {
+                  selectGender('women');
+                  setSearchInput('');
+                  setSearchOpen(false);
+                }}
+              >
+                <img
+                  src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85"
+                  alt=""
+                />
+                <span>WOMEN'S COLLECTION</span>
+              </a>
+              <a
+                className="search-collection"
+                href="#new-arrivals"
+                onClick={() => {
+                  selectGender('men');
+                  setSearchInput('');
+                  setSearchOpen(false);
+                }}
+              >
+                <img
+                  src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=85"
+                  alt=""
+                />
+                <span>MEN'S COLLECTION</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="hero">
         <img
@@ -297,6 +428,8 @@ function HomePage() {
         <ProductCatalog
           gender={gender}
           isPlusSize={isPlusSize}
+          searchInput={searchInput}
+          onSearchInputChange={setSearchInput}
           onGenderChange={setGender}
           onPlusSizeChange={setIsPlusSize}
         />

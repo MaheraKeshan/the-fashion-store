@@ -3877,3 +3877,231 @@ body {
     gap: 2px;
   }
 }
+
+@media (min-width: 761px) {
+  .hero {
+    height: auto;
+    aspect-ratio: 2200 / 1150;
+    min-height: 560px;
+  }
+
+  .hero-image,
+  .category-card img,
+  .product-image,
+  .product-detail-gallery img,
+  .cart-item > img {
+    object-fit: contain;
+  }
+
+  .category-card {
+    background: var(--surface-soft);
+  }
+
+  .inclusive-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+    min-height: 0;
+    background: var(--ink);
+  }
+
+  .inclusive-section > img {
+    position: relative;
+    inset: auto;
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    height: clamp(500px, 42vw, 680px);
+    object-fit: contain;
+    object-position: center;
+    background: var(--surface-soft);
+  }
+
+  .inclusive-overlay {
+    display: none;
+  }
+
+  .inclusive-content {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(48px, 8vw, 120px);
+  }
+
+  .category-card:hover img,
+  .product-card:hover .product-image {
+    transform: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1071px) {
+  .hero {
+    width: 100%;
+    height: clamp(560px, 76svh, 820px);
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+}
+
+.search-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 14, 13, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.search-dialog {
+  width: min(900px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3);
+}
+
+.search-dialog-field {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.search-dialog-field input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(16px, 2vw, 20px);
+}
+
+.search-dialog-field input::placeholder {
+  color: #958d83;
+}
+
+.search-dialog-field input:focus-visible {
+  outline: 2px solid var(--bronze);
+  outline-offset: -4px;
+}
+
+.search-dialog-close {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.search-dialog-close:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.search-dialog-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.search-dialog-hint {
+  margin: 0;
+  padding: 12px 20px 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.search-collections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+
+.search-collection {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: #fff;
+}
+
+.search-collection::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+}
+
+.search-collection img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 500ms ease;
+}
+
+.search-collection span {
+  position: relative;
+  z-index: 1;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.search-collection:hover img {
+  transform: scale(1.03);
+}
+
+@media (max-width: 600px) {
+  .search-overlay {
+    padding: 14px;
+  }
+
+  .search-dialog {
+    max-height: calc(100dvh - 28px);
+    border-radius: 6px;
+  }
+
+  .search-dialog-field {
+    min-height: 64px;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    padding: 0 14px;
+  }
+
+  .search-collections {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .search-collection {
+    aspect-ratio: 1 / 1;
+  }
+
+  .search-collection span {
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-collection img {
+    transition: none;
+  }
+}

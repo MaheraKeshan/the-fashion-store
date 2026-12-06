@@ -12,6 +12,8 @@ import { WishlistButton } from '../wishlist/WishlistButton';
 interface ProductCatalogProps {
   gender?: ProductGender;
   isPlusSize: boolean;
+  searchInput: string;
+  onSearchInputChange: (value: string) => void;
   onGenderChange: (gender?: ProductGender) => void;
   onPlusSizeChange: (isPlusSize: boolean) => void;
 }
@@ -97,10 +99,11 @@ function ProductCard({ product }: { product: Product }) {
 export function ProductCatalog({
   gender,
   isPlusSize,
+  searchInput,
+  onSearchInputChange,
   onGenderChange,
   onPlusSizeChange,
 }: ProductCatalogProps) {
-  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [size, setSize] = useState('');
   const [color, setColor] = useState('');
@@ -184,16 +187,6 @@ export function ProductCatalog({
             PLUS SIZE
           </button>
         </div>
-        <label className="catalog-search">
-          <span className="sr-only">Search products</span>
-          <input
-            id="catalog-search"
-            type="search"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search the collection"
-          />
-        </label>
       </div>
 
       <div className="catalog-refinements">
@@ -261,7 +254,7 @@ export function ProductCatalog({
           className="catalog-clear-filters"
           type="button"
           onClick={() => {
-            setSearchInput('');
+            onSearchInputChange('');
             setSize('');
             setColor('');
             setMinPriceInput('');
@@ -299,7 +292,7 @@ export function ProductCatalog({
             className="text-link"
             type="button"
             onClick={() => {
-              setSearchInput('');
+              onSearchInputChange('');
               onGenderChange(undefined);
               onPlusSizeChange(false);
             }}

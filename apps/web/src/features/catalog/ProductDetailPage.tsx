@@ -95,10 +95,11 @@ export function ProductDetailPage() {
           <small>BAMBALAPITIYA · COLOMBO</small>
         </Link>
         <nav className="product-detail-nav" aria-label="Collections">
-          <Link to="/#new-arrivals">WOMEN</Link>
-          <Link to="/#new-arrivals">MEN</Link>
-          <Link to="/#new-arrivals">KIDS</Link>
-          <Link to="/#new-arrivals">NEW ARRIVALS</Link>
+          <Link to="/collections/womens-wear">WOMEN</Link>
+          <Link to="/collections/mens-wear">MEN</Link>
+          <Link to="/collections/kids-wear">KIDS</Link>
+          <Link to="/collections/plus-size">PLUS SIZE</Link>
+          <Link to="/collections/new-arrivals">NEW ARRIVALS</Link>
         </nav>
         <ShoppingBagLink />
       </header>

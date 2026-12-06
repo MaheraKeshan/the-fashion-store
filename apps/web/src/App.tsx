@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
+import { CollectionPage } from './features/catalog/CollectionPage';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
 import { CartPage } from './features/cart/CartPage';
 import { ShoppingBagLink } from './features/cart/ShoppingBagLink';
@@ -112,18 +113,6 @@ function HomePage() {
     };
   }, []);
 
-  const selectGender = (nextGender: ProductGender) => {
-    setGender(nextGender);
-    setIsPlusSize(false);
-    setMenuOpen(false);
-  };
-
-  const selectPlusSize = () => {
-    setGender(undefined);
-    setIsPlusSize(true);
-    setMenuOpen(false);
-  };
-
   const submitSearch = () => {
     setSearchInput((value) => value.trim());
     setSearchOpen(false);
@@ -153,21 +142,21 @@ function HomePage() {
           id="primary-navigation"
           aria-label="Collections"
         >
-          <a href="#new-arrivals" onClick={() => selectGender('women')}>
+          <Link to="/collections/womens-wear" onClick={() => setMenuOpen(false)}>
             WOMEN
-          </a>
-          <a href="#new-arrivals" onClick={() => selectGender('men')}>
+          </Link>
+          <Link to="/collections/mens-wear" onClick={() => setMenuOpen(false)}>
             MEN
-          </a>
-          <a href="#new-arrivals" onClick={() => selectGender('kids')}>
+          </Link>
+          <Link to="/collections/kids-wear" onClick={() => setMenuOpen(false)}>
             KIDS
-          </a>
-          <a href="#new-arrivals" onClick={selectPlusSize}>
+          </Link>
+          <Link to="/collections/plus-size" onClick={() => setMenuOpen(false)}>
             PLUS SIZE
-          </a>
-          <a href="#new-arrivals" onClick={() => setMenuOpen(false)}>
+          </Link>
+          <Link to="/collections/new-arrivals" onClick={() => setMenuOpen(false)}>
             NEW ARRIVALS
-          </a>
+          </Link>
           <Link className="mobile-nav-link" to="/account" onClick={() => setMenuOpen(false)}>
             MY ACCOUNT
           </Link>
@@ -241,11 +230,10 @@ function HomePage() {
               <p className="search-dialog-hint">PRESS ENTER TO VIEW MATCHING PRODUCTS</p>
             )}
             <div className="search-collections" aria-label="Browse collections">
-              <a
+              <Link
                 className="search-collection"
-                href="#new-arrivals"
+                to="/collections/womens-wear"
                 onClick={() => {
-                  selectGender('women');
                   setSearchInput('');
                   setSearchOpen(false);
                 }}
@@ -255,12 +243,11 @@ function HomePage() {
                   alt=""
                 />
                 <span>WOMEN'S COLLECTION</span>
-              </a>
-              <a
+              </Link>
+              <Link
                 className="search-collection"
-                href="#new-arrivals"
+                to="/collections/mens-wear"
                 onClick={() => {
-                  selectGender('men');
                   setSearchInput('');
                   setSearchOpen(false);
                 }}
@@ -270,7 +257,7 @@ function HomePage() {
                   alt=""
                 />
                 <span>MEN'S COLLECTION</span>
-              </a>
+              </Link>
             </div>
           </div>
         </div>
@@ -299,20 +286,18 @@ function HomePage() {
             Made to move with you.
           </p>
           <div className="hero-actions">
-            <a
+            <Link
               className="primary-button"
-              href="#new-arrivals"
-              onClick={() => selectGender('women')}
+              to="/collections/womens-wear"
             >
               SHOP WOMEN <ArrowRight size={15} />
-            </a>
-            <a
+            </Link>
+            <Link
               className="hero-secondary-button"
-              href="#new-arrivals"
-              onClick={() => selectGender('men')}
+              to="/collections/mens-wear"
             >
               SHOP MEN
-            </a>
+            </Link>
           </div>
         </div>
         <div className="hero-index">
@@ -370,12 +355,12 @@ function HomePage() {
             <p className="eyebrow">FIND YOUR POINT OF VIEW</p>
             <h2>Explore the collections</h2>
           </div>
-          <a href="#new-arrivals" className="text-link">
+          <Link to="/collections/new-arrivals" className="text-link">
             VIEW ALL <ArrowRight size={14} />
-          </a>
+          </Link>
         </div>
         <div className="category-grid">
-          <a className="category-card" href="#new-arrivals" onClick={() => selectGender('women')}>
+          <Link className="category-card" to="/collections/womens-wear">
             <img
               src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85"
               alt="Women's collection"
@@ -384,8 +369,8 @@ function HomePage() {
             />
             <span>01 / WOMEN</span>
             <strong>Everyday, elevated.</strong>
-          </a>
-          <a className="category-card" href="#new-arrivals" onClick={() => selectGender('men')}>
+          </Link>
+          <Link className="category-card" to="/collections/mens-wear">
             <img
               src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=85"
               alt="Men's fashion collection"
@@ -394,8 +379,8 @@ function HomePage() {
             />
             <span>02 / MEN</span>
             <strong>Made for your rhythm.</strong>
-          </a>
-          <a className="category-card" href="#new-arrivals" onClick={() => selectGender('kids')}>
+          </Link>
+          <Link className="category-card" to="/collections/kids-wear">
             <img
               src="https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85"
               alt="Kids fashion collection"
@@ -404,7 +389,7 @@ function HomePage() {
             />
             <span>03 / KIDS</span>
             <strong>Little moments, big style.</strong>
-          </a>
+          </Link>
         </div>
       </section>
 
@@ -414,16 +399,9 @@ function HomePage() {
             <p className="eyebrow">JUST LANDED</p>
             <h2>The new edit</h2>
           </div>
-          <a
-            href="#new-arrivals"
-            className="text-link"
-            onClick={() => {
-              setGender(undefined);
-              setIsPlusSize(false);
-            }}
-          >
+          <Link to="/collections/new-arrivals" className="text-link">
             VIEW ALL <ArrowRight size={14} />
-          </a>
+          </Link>
         </div>
         <ProductCatalog
           gender={gender}
@@ -451,9 +429,9 @@ function HomePage() {
             <em>every body.</em>
           </h2>
           <p>More choice. More confidence. Your style, your way.</p>
-          <a href="#new-arrivals" className="light-button" onClick={selectPlusSize}>
+          <Link to="/collections/plus-size" className="light-button">
             EXPLORE PLUS SIZE <ArrowRight size={15} />
-          </a>
+          </Link>
         </div>
       </section>
 
@@ -466,9 +444,9 @@ function HomePage() {
             <p>Everyday fashion, thoughtfully found.</p>
           </div>
           <div className="footer-links">
-            <a href="#collections">COLLECTIONS</a>
-            <a href="#new-arrivals">NEW ARRIVALS</a>
-            <a href="#plus-size">PLUS SIZE</a>
+            <Link to="/collections/new-arrivals">COLLECTIONS</Link>
+            <Link to="/collections/new-arrivals">NEW ARRIVALS</Link>
+            <Link to="/collections/plus-size">PLUS SIZE</Link>
             <Link to="/track-order">TRACK ORDER</Link>
           </div>
           <div className="footer-links">
@@ -519,6 +497,11 @@ function RouteDocumentTitle() {
   useEffect(() => {
     const titles: Record<string, string> = {
       '/': 'The Fashion Store — Bambalapitiya',
+      '/collections/womens-wear': "Women's Wear — The Fashion Store",
+      '/collections/mens-wear': "Men's Wear — The Fashion Store",
+      '/collections/kids-wear': "Kids' Wear — The Fashion Store",
+      '/collections/plus-size': 'Plus Size — The Fashion Store',
+      '/collections/new-arrivals': 'New Arrivals — The Fashion Store',
       '/bag': 'Shopping bag — The Fashion Store',
       '/wishlist': 'Wishlist — The Fashion Store',
       '/account': 'My account — The Fashion Store',
@@ -528,6 +511,21 @@ function RouteDocumentTitle() {
       '/admin/orders': 'Order management — The Fashion Store',
       '/admin/delivery': 'Delivery settings — The Fashion Store',
     };
+    const collectionPath = pathname.match(/^\/collections\/([^/]+)(?:\/([^/]+))?$/);
+    const collectionNames: Record<string, string> = {
+      'womens-wear': "Women's Wear",
+      'mens-wear': "Men's Wear",
+      'kids-wear': "Kids' Wear",
+      'plus-size': 'Plus Size',
+      'new-arrivals': 'New Arrivals',
+    };
+    const subcategoryTitle = collectionPath?.[2]
+      ?.split('-')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+    const collectionTitle = collectionPath
+      ? `${subcategoryTitle ? `${subcategoryTitle} — ` : ''}${collectionNames[collectionPath[1]] ?? collectionPath[1]} — The Fashion Store`
+      : undefined;
     const productPath = pathname.match(/^\/products\/([^/]+)$/);
     const productName = productPath
       ? productPath[1]
@@ -537,6 +535,7 @@ function RouteDocumentTitle() {
       : undefined;
     document.title =
       titles[pathname] ??
+      collectionTitle ??
       (productName
         ? `${productName} — The Fashion Store`
         : 'Page not found — The Fashion Store');
@@ -552,6 +551,7 @@ function App() {
       <RouteDocumentTitle />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/collections/:slug/:subcategorySlug?" element={<CollectionPage />} />
         <Route path="/products/:slug" element={<ProductDetailPage />} />
         <Route path="/bag" element={<CartPage />} />
         <Route path="/wishlist" element={<WishlistPage />} />

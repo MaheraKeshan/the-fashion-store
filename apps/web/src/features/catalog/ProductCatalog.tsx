@@ -12,10 +12,16 @@ import { WishlistButton } from '../wishlist/WishlistButton';
 interface ProductCatalogProps {
   gender?: ProductGender;
   isPlusSize: boolean;
+  collectionSlug?: string;
+  categoryId?: string;
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   onGenderChange: (gender?: ProductGender) => void;
   onPlusSizeChange: (isPlusSize: boolean) => void;
+  showGenderFilters?: boolean;
+  showGenderFilterInSidebar?: boolean;
+  layout?: 'inline' | 'collection';
+  enabled?: boolean;
 }
 
 const genders: { label: string; value?: ProductGender }[] = [
@@ -23,6 +29,14 @@ const genders: { label: string; value?: ProductGender }[] = [
   { label: 'WOMEN', value: 'women' },
   { label: 'MEN', value: 'men' },
   { label: 'KIDS', value: 'kids' },
+];
+
+const sidebarGenders: { label: string; value: ProductGender | '' }[] = [
+  { label: 'ALL', value: '' },
+  { label: 'WOMEN', value: 'women' },
+  { label: 'MEN', value: 'men' },
+  { label: 'KIDS', value: 'kids' },
+  { label: 'UNISEX', value: 'unisex' },
 ];
 
 const priceFormatter = new Intl.NumberFormat('en-LK', {
@@ -99,10 +113,16 @@ function ProductCard({ product }: { product: Product }) {
 export function ProductCatalog({
   gender,
   isPlusSize,
+  collectionSlug,
+  categoryId,
   searchInput,
   onSearchInputChange,
   onGenderChange,
   onPlusSizeChange,
+  showGenderFilters = true,
+  showGenderFilterInSidebar = false,
+  layout = 'inline',
+  enabled = true,
 }: ProductCatalogProps) {
   const [search, setSearch] = useState('');
   const [size, setSize] = useState('');
@@ -110,6 +130,7 @@ export function ProductCatalog({
   const [minPriceInput, setMinPriceInput] = useState('');
   const [maxPriceInput, setMaxPriceInput] = useState('');
   const [sort, setSort] = useState<ProductSort>('newest');
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => setSearch(searchInput.trim()), 250);
@@ -131,12 +152,26 @@ export function ProductCatalog({
         : undefined;
 
   const query = useInfiniteQuery({
-    queryKey: ['products', gender, isPlusSize, search, size, color, minPrice, maxPrice, sort],
+    queryKey: [
+      'products',
+      gender,
+      isPlusSize,
+      collectionSlug,
+      categoryId,
+      search,
+      size,
+      color,
+      minPrice,
+      maxPrice,
+      sort,
+    ],
     queryFn: ({ pageParam }) =>
       fetchProducts(
         {
           gender,
           isPlusSize,
+          collectionSlug,
+          categoryId,
           search,
           size: size.trim() || undefined,
           color: color.trim() || undefined,
@@ -152,183 +187,294 @@ export function ProductCatalog({
         ? lastPage.pagination.page + 1
         : undefined,
     placeholderData: (previousData) => previousData,
-    enabled: !filterError,
+    enabled: !filterError && enabled,
   });
   const products = query.data?.pages.flatMap((page) => page.data) ?? [];
+  const visibleProducts = inStockOnly
+    ? products.filter((product) =>
+        product.variants.some((variant) => variant.isActive && variant.stockQuantity > 0),
+      )
+    : products;
   const total = query.data?.pages[0]?.pagination.total ?? 0;
-
-  return (
-    <div className="catalog">
-      <div className="catalog-toolbar">
-        <div className="catalog-filters" role="group" aria-label="Filter products by gender">
-          {genders.map((item) => (
-            <button
-              className={`filter-button ${gender === item.value && !isPlusSize ? 'filter-button-active' : ''}`}
-              type="button"
-              key={item.label}
-              aria-pressed={gender === item.value && !isPlusSize}
-              onClick={() => {
-                onGenderChange(item.value);
-                onPlusSizeChange(false);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-          <button
-            className={`filter-button ${isPlusSize ? 'filter-button-active' : ''}`}
-            type="button"
-            aria-pressed={isPlusSize}
-            onClick={() => {
-              onGenderChange(undefined);
-              onPlusSizeChange(!isPlusSize);
-            }}
-          >
-            PLUS SIZE
-          </button>
-        </div>
-      </div>
-
-      <div className="catalog-refinements">
-        <label>
-          <span>SIZE</span>
-          <input
-            type="text"
-            value={size}
-            onChange={(event) => setSize(event.target.value)}
-            placeholder="Any size"
-            maxLength={30}
-          />
-        </label>
-        <label>
-          <span>COLOUR</span>
-          <input
-            type="text"
-            value={color}
-            onChange={(event) => setColor(event.target.value)}
-            placeholder="Any colour"
-            maxLength={50}
-          />
-        </label>
-        <label>
-          <span>MIN LKR</span>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            inputMode="numeric"
-            value={minPriceInput}
-            onChange={(event) => setMinPriceInput(event.target.value)}
-            placeholder="0"
-          />
-        </label>
-        <label>
-          <span>MAX LKR</span>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            inputMode="numeric"
-            value={maxPriceInput}
-            onChange={(event) => setMaxPriceInput(event.target.value)}
-            placeholder="No limit"
-          />
-        </label>
-        <label>
-          <span>SORT BY</span>
-          <select
-            value={sort}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === 'newest' || value === 'price-asc' || value === 'price-desc') {
-                setSort(value);
-              }
-            }}
-          >
-            <option value="newest">Newest</option>
-            <option value="price-asc">Price: low to high</option>
-            <option value="price-desc">Price: high to low</option>
-          </select>
-        </label>
-        <button
-          className="catalog-clear-filters"
-          type="button"
-          onClick={() => {
-            onSearchInputChange('');
-            setSize('');
-            setColor('');
-            setMinPriceInput('');
-            setMaxPriceInput('');
-            setSort('newest');
-            onGenderChange(undefined);
-            onPlusSizeChange(false);
-          }}
-        >
-          CLEAR ALL
-        </button>
-      </div>
-
-      {filterError && (
-        <p className="catalog-filter-error" role="alert">
-          {filterError}
+  const resultCount = inStockOnly ? visibleProducts.length : total;
+  const clearFilters = () => {
+    onSearchInputChange('');
+    setSize('');
+    setColor('');
+    setMinPriceInput('');
+    setMaxPriceInput('');
+    setSort('newest');
+    setInStockOnly(false);
+    onGenderChange(showGenderFilters || showGenderFilterInSidebar ? undefined : gender);
+    onPlusSizeChange(showGenderFilters ? false : isPlusSize);
+  };
+  const setSortValue = (value: string) => {
+    if (value === 'newest' || value === 'price-asc' || value === 'price-desc') {
+      setSort(value);
+    }
+  };
+  const sortControl = (
+    <label className={layout === 'collection' ? 'collection-sort-control' : undefined}>
+      <span>SORT BY</span>
+      <select value={sort} onChange={(event) => setSortValue(event.target.value)}>
+        <option value="newest">Newest</option>
+        <option value="price-asc">Price: low to high</option>
+        <option value="price-desc">Price: high to low</option>
+      </select>
+    </label>
+  );
+  const loadMoreButton = query.hasNextPage && !query.isPlaceholderData && (
+    <button
+      className="catalog-load-more"
+      type="button"
+      disabled={query.isFetching}
+      onClick={() => void query.fetchNextPage()}
+    >
+      {query.isFetchingNextPage ? 'LOADING…' : 'LOAD MORE'}
+    </button>
+  );
+  const resultContent = filterError ? (
+    <p className="catalog-filter-error" role="alert">
+      {filterError}
+    </p>
+  ) : query.isPending ? (
+    <p className="catalog-message" role="status">
+      Loading the collection…
+    </p>
+  ) : query.isError && !query.data ? (
+    <div className="catalog-message catalog-error" role="alert">
+      <p>{query.error.message || 'The collection could not be loaded.'}</p>
+      <button className="text-link" type="button" onClick={() => void query.refetch()}>
+        TRY AGAIN
+      </button>
+    </div>
+  ) : visibleProducts.length === 0 ? (
+    <div className="catalog-message">
+      <p>
+        {inStockOnly && products.length > 0
+          ? 'No in-stock pieces are visible in this part of the collection.'
+          : 'No pieces match your search just yet.'}
+      </p>
+      <button className="text-link" type="button" onClick={clearFilters}>
+        CLEAR FILTERS
+      </button>
+      {loadMoreButton}
+    </div>
+  ) : (
+    <>
+      {layout === 'inline' && (
+        <p className="catalog-result-count" aria-live="polite">
+          {query.isFetching
+            ? 'Updating collection…'
+            : `${visibleProducts.length} ${visibleProducts.length === 1 ? 'piece' : 'pieces'}${resultCount > visibleProducts.length ? ` of ${resultCount}` : ''}`}
         </p>
       )}
-
-      {!filterError && query.isPending ? (
-        <p className="catalog-message" role="status">
-          Loading the collection…
+      {query.isError && query.data && (
+        <p className="catalog-error" role="alert">
+          {query.error.message}
         </p>
-      ) : !filterError && query.isError && !query.data ? (
-        <div className="catalog-message catalog-error" role="alert">
-          <p>{query.error.message || 'The collection could not be loaded.'}</p>
-          <button className="text-link" type="button" onClick={() => void query.refetch()}>
-            TRY AGAIN
-          </button>
-        </div>
-      ) : !filterError && products.length === 0 ? (
-        <div className="catalog-message">
-          <p>No pieces match your search just yet.</p>
-          <button
-            className="text-link"
-            type="button"
-            onClick={() => {
-              onSearchInputChange('');
-              onGenderChange(undefined);
-              onPlusSizeChange(false);
-            }}
-          >
-            CLEAR FILTERS
-          </button>
-        </div>
-      ) : !filterError ? (
-        <>
-          <p className="catalog-result-count" aria-live="polite">
-            {query.isFetching
-              ? 'Updating collection…'
-              : `${products.length} ${products.length === 1 ? 'piece' : 'pieces'}${total > products.length ? ` of ${total}` : ''}`}
-          </p>
-          {query.isError && query.data && (
-            <p className="catalog-error" role="alert">
-              {query.error.message}
-            </p>
-          )}
-          <div className="product-grid">
-            {products.map((product) => (
-              <ProductCard key={product._id} product={product} />
+      )}
+      <div className="product-grid">
+        {visibleProducts.map((product) => (
+          <ProductCard key={product._id} product={product} />
+        ))}
+      </div>
+      {loadMoreButton}
+    </>
+  );
+
+  return (
+    <div className={`catalog${layout === 'collection' ? ' catalog-collection-layout' : ''}`}>
+      {showGenderFilters && (
+        <div className="catalog-toolbar">
+          <div className="catalog-filters" role="group" aria-label="Filter products by gender">
+            {genders.map((item) => (
+              <button
+                className={`filter-button ${gender === item.value && !isPlusSize ? 'filter-button-active' : ''}`}
+                type="button"
+                key={item.label}
+                aria-pressed={gender === item.value && !isPlusSize}
+                onClick={() => {
+                  onGenderChange(item.value);
+                  onPlusSizeChange(false);
+                }}
+              >
+                {item.label}
+              </button>
             ))}
-          </div>
-          {query.hasNextPage && !query.isPlaceholderData && (
             <button
-              className="catalog-load-more"
+              className={`filter-button ${isPlusSize ? 'filter-button-active' : ''}`}
               type="button"
-              disabled={query.isFetching}
-              onClick={() => void query.fetchNextPage()}
+              aria-pressed={isPlusSize}
+              onClick={() => {
+                onGenderChange(undefined);
+                onPlusSizeChange(!isPlusSize);
+              }}
             >
-              {query.isFetchingNextPage ? 'LOADING…' : 'LOAD MORE'}
+              PLUS SIZE
             </button>
-          )}
+          </div>
+        </div>
+      )}
+      {layout === 'collection' ? (
+        <div className="collection-catalog-layout">
+          <aside className="collection-filter-sidebar" aria-label="Filter products">
+            <details className="collection-filter-group">
+              <summary>AVAILABILITY</summary>
+              <label className="collection-filter-choice">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(event) => setInStockOnly(event.target.checked)}
+                />
+                <span>In stock</span>
+              </label>
+            </details>
+            <details className="collection-filter-group">
+              <summary>PRICE</summary>
+              <div className="collection-price-fields">
+                <label>
+                  <span>MIN LKR</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    value={minPriceInput}
+                    onChange={(event) => setMinPriceInput(event.target.value)}
+                    placeholder="0"
+                  />
+                </label>
+                <label>
+                  <span>MAX LKR</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    value={maxPriceInput}
+                    onChange={(event) => setMaxPriceInput(event.target.value)}
+                    placeholder="No limit"
+                  />
+                </label>
+              </div>
+            </details>
+            <details className="collection-filter-group">
+              <summary>SIZE</summary>
+              <input
+                type="text"
+                value={size}
+                onChange={(event) => setSize(event.target.value)}
+                placeholder="Any size"
+                maxLength={30}
+                aria-label="Filter by size"
+              />
+            </details>
+            <details className="collection-filter-group">
+              <summary>COLOR</summary>
+              <input
+                type="text"
+                value={color}
+                onChange={(event) => setColor(event.target.value)}
+                placeholder="Any color"
+                maxLength={50}
+                aria-label="Filter by color"
+              />
+            </details>
+            {showGenderFilterInSidebar && (
+              <details className="collection-filter-group">
+                <summary>GENDER</summary>
+                <select
+                  value={gender ?? ''}
+                  aria-label="Filter by gender"
+                  onChange={(event) => {
+                    const selected = sidebarGenders.find(
+                      (option) => option.value === event.target.value,
+                    );
+                    if (selected) onGenderChange(selected.value || undefined);
+                  }}
+                >
+                  {sidebarGenders.map((option) => (
+                    <option value={option.value} key={option.label}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </details>
+            )}
+            <button className="catalog-clear-filters" type="button" onClick={clearFilters}>
+              CLEAR ALL
+            </button>
+          </aside>
+          <section className="collection-product-area" aria-label="Products">
+            <div className="collection-results-toolbar">
+              <p className="catalog-result-count" aria-live="polite">
+                {query.isPending
+                  ? 'Loading the collection…'
+                  : query.isFetching
+                    ? 'Updating collection…'
+                    : `${visibleProducts.length} ${visibleProducts.length === 1 ? 'piece' : 'pieces'}${!inStockOnly && total > visibleProducts.length ? ` of ${total}` : ''}`}
+              </p>
+              {sortControl}
+            </div>
+            {resultContent}
+          </section>
+        </div>
+      ) : (
+        <>
+          <div className="catalog-refinements">
+            <label>
+              <span>SIZE</span>
+              <input
+                type="text"
+                value={size}
+                onChange={(event) => setSize(event.target.value)}
+                placeholder="Any size"
+                maxLength={30}
+              />
+            </label>
+            <label>
+              <span>COLOUR</span>
+              <input
+                type="text"
+                value={color}
+                onChange={(event) => setColor(event.target.value)}
+                placeholder="Any colour"
+                maxLength={50}
+              />
+            </label>
+            <label>
+              <span>MIN LKR</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                value={minPriceInput}
+                onChange={(event) => setMinPriceInput(event.target.value)}
+                placeholder="0"
+              />
+            </label>
+            <label>
+              <span>MAX LKR</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                value={maxPriceInput}
+                onChange={(event) => setMaxPriceInput(event.target.value)}
+                placeholder="No limit"
+              />
+            </label>
+            {sortControl}
+            <button className="catalog-clear-filters" type="button" onClick={clearFilters}>
+              CLEAR ALL
+            </button>
+          </div>
+          {resultContent}
         </>
-      ) : null}
+      )}
     </div>
   );
 }

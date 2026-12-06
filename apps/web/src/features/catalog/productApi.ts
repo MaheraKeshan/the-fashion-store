@@ -60,7 +60,10 @@ export class ProductApiError extends Error {
 export interface ProductListFilters {
   gender?: ProductGender;
   isPlusSize?: boolean;
+  collectionSlug?: string;
+  limit?: number;
   search?: string;
+  categoryId?: string;
   size?: string;
   color?: string;
   minPrice?: number;
@@ -75,12 +78,14 @@ const productDetailResponseSchema = z.object({
 
 export async function fetchProducts(filters: ProductListFilters, page = 1) {
   const params = new URLSearchParams({
-    limit: '24',
+    limit: String(filters.limit ?? 24),
     page: String(page),
     sort: filters.sort ?? 'newest',
   });
   if (filters.gender) params.set('gender', filters.gender);
-  if (filters.isPlusSize) params.set('collection', 'plus-size');
+  if (filters.collectionSlug) params.set('collection', filters.collectionSlug);
+  else if (filters.isPlusSize) params.set('collection', 'plus-size');
+  if (filters.categoryId) params.set('categoryId', filters.categoryId);
   if (filters.search) params.set('q', filters.search);
   if (filters.size) params.set('size', filters.size);
   if (filters.color) params.set('color', filters.color);

@@ -143,6 +143,7 @@ export function WishlistPage() {
                               src={image.url}
                               alt={image.alt}
                               loading="lazy"
+                              decoding="async"
                             />
                           ) : (
                             <div className="product-image-fallback">THE FASHION STORE</div>

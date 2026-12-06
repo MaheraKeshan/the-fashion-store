@@ -52,7 +52,13 @@ function ProductCard({ product }: { product: Product }) {
           aria-label={`View ${product.name}`}
         >
           {image ? (
-            <img className="product-image" src={image.url} alt={image.alt} loading="lazy" />
+            <img
+              className="product-image"
+              src={image.url}
+              alt={image.alt}
+              loading="lazy"
+              decoding="async"
+            />
           ) : (
             <div className="product-image-fallback" aria-hidden="true">
               THE FASHION STORE

@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Heart, Menu, Search, UserRound, X } from 'lucide-react';
+import {
+  ArrowRight,
+  CreditCard,
+  Heart,
+  MapPin,
+  Menu,
+  PackageCheck,
+  Search,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { Route, Routes, Link, useLocation } from 'react-router-dom';
 import { ProductCatalog } from './features/catalog/ProductCatalog';
 import { ProductDetailPage } from './features/catalog/ProductDetailPage';
@@ -136,6 +146,8 @@ function HomePage() {
           className="hero-image"
           src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=2200&q=85"
           alt="Contemporary fashion editorial campaign"
+          loading="eager"
+          decoding="async"
           fetchPriority="high"
         />
         <div className="hero-shade" />
@@ -151,16 +163,60 @@ function HomePage() {
             <br />
             Made to move with you.
           </p>
-          <a className="primary-button" href="#new-arrivals">
-            EXPLORE THE COLLECTION <ArrowRight size={15} />
-          </a>
+          <div className="hero-actions">
+            <a
+              className="primary-button"
+              href="#new-arrivals"
+              onClick={() => selectGender('women')}
+            >
+              SHOP WOMEN <ArrowRight size={15} />
+            </a>
+            <a
+              className="hero-secondary-button"
+              href="#new-arrivals"
+              onClick={() => selectGender('men')}
+            >
+              SHOP MEN
+            </a>
+          </div>
         </div>
         <div className="hero-index">
-          <span>01</span>
+          <span>COLOMBO</span>
           <span className="index-line" />
-          <span>03</span>
+          <span>SRI LANKA</span>
         </div>
         <p className="hero-caption">THE EVERYDAY EDIT — 2026</p>
+      </section>
+
+      <section className="store-benefits" aria-label="Shopping details">
+        <div className="store-benefit">
+          <CreditCard aria-hidden="true" />
+          <div>
+            <strong>PRICES IN LKR</strong>
+            <span>Clear local pricing</span>
+          </div>
+        </div>
+        <div className="store-benefit">
+          <MapPin aria-hidden="true" />
+          <div>
+            <strong>LOCAL DELIVERY</strong>
+            <span>See available areas at checkout</span>
+          </div>
+        </div>
+        <div className="store-benefit">
+          <PackageCheck aria-hidden="true" />
+          <div>
+            <strong>ORDER TRACKING</strong>
+            <span>Follow your order status online</span>
+          </div>
+        </div>
+        <div className="store-benefit">
+          <Heart aria-hidden="true" />
+          <div>
+            <strong>SAVE YOUR EDIT</strong>
+            <span>Sync favourites when signed in</span>
+          </div>
+        </div>
       </section>
 
       <section className="intro-section">
@@ -188,6 +244,8 @@ function HomePage() {
             <img
               src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1000&q=85"
               alt="Women's collection"
+              loading="lazy"
+              decoding="async"
             />
             <span>01 / WOMEN</span>
             <strong>Everyday, elevated.</strong>
@@ -195,7 +253,9 @@ function HomePage() {
           <a className="category-card" href="#new-arrivals" onClick={() => selectGender('men')}>
             <img
               src="https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=85"
-              alt="Contemporary fashion collection"
+              alt="Men's fashion collection"
+              loading="lazy"
+              decoding="async"
             />
             <span>02 / MEN</span>
             <strong>Made for your rhythm.</strong>
@@ -204,6 +264,8 @@ function HomePage() {
             <img
               src="https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85"
               alt="Kids fashion collection"
+              loading="lazy"
+              decoding="async"
             />
             <span>03 / KIDS</span>
             <strong>Little moments, big style.</strong>
@@ -240,6 +302,8 @@ function HomePage() {
         <img
           src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1800&q=85"
           alt="Inclusive contemporary fashion editorial"
+          loading="lazy"
+          decoding="async"
         />
         <div className="inclusive-overlay" />
         <div className="inclusive-content">

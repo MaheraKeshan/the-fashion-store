@@ -94,6 +94,8 @@ export function ProductDetailPage() {
                 src={image.url}
                 alt={image.alt}
                 loading={index === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={index === 0 ? 'high' : 'auto'}
               />
             ))
           ) : (

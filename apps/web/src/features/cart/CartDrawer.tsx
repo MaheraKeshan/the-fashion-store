@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
@@ -66,16 +66,28 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
     queryFn: () => fetchProducts({ limit: 8, sort: 'newest' }),
   });
 
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    const previousPaddingRight = root.style.paddingRight;
+    const supportsScrollbarGutter =
+      typeof CSS !== 'undefined' && CSS.supports?.('scrollbar-gutter: stable');
+    const scrollbarWidth = window.innerWidth - root.clientWidth;
+
+    root.style.overflow = 'hidden';
+    if (!supportsScrollbarGutter && scrollbarWidth > 0) {
+      root.style.paddingRight = `${scrollbarWidth}px`;
+    }
+
+    return () => {
+      root.style.overflow = previousOverflow;
+      root.style.paddingRight = previousPaddingRight;
+    };
+  }, []);
+
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     const previouslyFocusedElement =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.style.overflow = 'hidden';
-    if (scrollbarWidth > 0) {
-      document.body.style.paddingRight = `${scrollbarWidth}px`;
-    }
     closeButtonRef.current?.focus({ preventScroll: true });
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -104,8 +116,6 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
       document.removeEventListener('keydown', handleKeyDown);
       previouslyFocusedElement?.focus({ preventScroll: true });
     };

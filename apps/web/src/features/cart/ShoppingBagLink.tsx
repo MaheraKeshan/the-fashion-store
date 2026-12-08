@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
 import { ShoppingBag } from 'lucide-react';
@@ -43,9 +44,13 @@ export function ShoppingBagLink() {
         <ShoppingBag />
         {itemCount > 0 && <span className="cart-count">{itemCount}</span>}
       </button>
-      <AnimatePresence>
-        {isOpen && <CartDrawer key="cart-drawer" onClose={closeDrawer} />}
-      </AnimatePresence>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isOpen && <CartDrawer key="cart-drawer" onClose={closeDrawer} />}
+          </AnimatePresence>,
+          document.body,
+        )}
     </>
   );
 }

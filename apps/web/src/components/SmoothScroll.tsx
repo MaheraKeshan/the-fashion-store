@@ -27,6 +27,7 @@ export function SmoothScroll() {
         allowNestedScroll: true,
         anchors: true,
         prevent: (node) =>
+          document.documentElement.style.overflow === 'hidden' ||
           document.body.style.overflow === 'hidden' ||
           Boolean(node.closest('[aria-modal="true"], [role="dialog"]')),
       });

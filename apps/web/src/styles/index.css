@@ -17,6 +17,7 @@
 }
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
 }
 html.lenis,
 html.lenis-smooth {
@@ -5800,6 +5801,7 @@ body {
   inset: 0;
   display: flex;
   justify-content: flex-end;
+  overflow: hidden;
   background: rgba(0, 0, 0, 0.52);
 }
 

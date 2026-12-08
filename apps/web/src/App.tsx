@@ -30,6 +30,7 @@ import {
   useCustomerSession,
 } from './features/account/customerSessionContext';
 import { CustomerSavedItemsSync } from './features/account/CustomerSavedItemsSync';
+import { SmoothScroll } from './components/SmoothScroll';
 
 type ApiHealth = {
   status: string;
@@ -599,6 +600,7 @@ function RouteDocumentTitle() {
 function App() {
   return (
     <CustomerSessionProvider>
+      <SmoothScroll />
       <CustomerSavedItemsSync />
       <RouteDocumentTitle />
       <Routes>

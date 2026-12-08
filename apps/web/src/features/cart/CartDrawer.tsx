@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { fetchProducts, type Product } from '../catalog/productApi';
@@ -51,6 +52,7 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const recommendationsRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
   const items = useCartStore((state) => state.items);
   const setQuantity = useCartStore((state) => state.setQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
@@ -66,10 +68,15 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
+    const previousPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
     const previouslyFocusedElement =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    closeButtonRef.current?.focus({ preventScroll: true });
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -98,8 +105,9 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
+      document.body.style.paddingRight = previousPaddingRight;
       document.removeEventListener('keydown', handleKeyDown);
-      previouslyFocusedElement?.focus();
+      previouslyFocusedElement?.focus({ preventScroll: true });
     };
   }, [onClose]);
 
@@ -120,20 +128,36 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
   };
 
   return (
-    <div
+    <motion.div
       className="cart-drawer-backdrop"
       role="presentation"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{
+        duration: prefersReducedMotion ? 0.16 : 0.28,
+        ease: [0.22, 1, 0.36, 1],
+      }}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <aside
+      <motion.aside
         ref={dialogRef}
         id="cart-drawer"
         className="cart-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
+        style={{ willChange: 'transform, opacity' }}
+        initial={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+        animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
+        exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0.16, ease: 'easeOut' }
+            : { duration: 0.38, ease: [0.16, 1, 0.3, 1] }
+        }
       >
         <header className="cart-drawer-header">
           <h2 id="cart-drawer-title">CART</h2>
@@ -338,7 +362,7 @@ export function CartDrawer({ onClose }: CartDrawerProps) {
             VIEW CART
           </Link>
         </footer>
-      </aside>
-    </div>
+      </motion.aside>
+    </motion.div>
   );
 }

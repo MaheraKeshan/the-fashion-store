@@ -125,26 +125,51 @@ export async function reconcilePayHereNotification(input: {
     if (order.paymentStatus === 'refunded') {
       throw new ProductServiceError('A refunded PayHere payment cannot be marked paid.', 409);
     }
-    if (order.paymentStatus === 'unpaid') {
-      const updated = await Order.findOneAndUpdate(
-        { _id: order._id, paymentStatus: 'unpaid' },
-        {
-          $set: {
-            paymentStatus: 'paid',
-            paymentPaidAt: new Date(),
-            ...(input.payment_id && { paymentReference: input.payment_id }),
-          },
+    if (order.paymentStatus === 'paid') {
+      return { reconciled: true };
+    }
+    if (order.status === 'cancelled') {
+      throw new ProductServiceError('A cancelled PayHere order cannot be marked paid.', 409);
+    }
+    if (order.status !== 'pending' && order.status !== 'confirmed') {
+      throw new ProductServiceError('This PayHere order is not in a payable state.', 409);
+    }
+
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        paymentStatus: 'unpaid',
+        status: { $in: ['pending', 'confirmed'] },
+      },
+      {
+        $set: {
+          paymentStatus: 'paid',
+          paymentPaidAt: new Date(),
+          ...(input.payment_id && { paymentReference: input.payment_id }),
         },
-        { new: true, runValidators: true },
-      )
+      },
+      { new: true, runValidators: true },
+    )
+      .lean()
+      .exec();
+    if (!updated) {
+      const latestOrder = await Order.findById(order._id)
+        .select('status paymentStatus')
         .lean()
         .exec();
-      if (!updated) {
-        const latestOrder = await Order.findById(order._id).select('paymentStatus').lean().exec();
-        if (latestOrder?.paymentStatus !== 'paid') {
-          throw new ProductServiceError('The PayHere payment status changed unexpectedly.', 409);
-        }
+      if (!latestOrder) {
+        throw new ProductServiceError('The PayHere order could not be found.', 404);
       }
+      if (latestOrder.paymentStatus === 'paid') {
+        return { reconciled: true };
+      }
+      if (latestOrder.status === 'cancelled') {
+        throw new ProductServiceError('A cancelled PayHere order cannot be marked paid.', 409);
+      }
+      if (latestOrder.paymentStatus === 'refunded') {
+        throw new ProductServiceError('A refunded PayHere payment cannot be marked paid.', 409);
+      }
+      throw new ProductServiceError('The PayHere order is no longer in a payable state.', 409);
     }
   } else if (input.status_code === '-3') {
     if (order.paymentStatus === 'unpaid') {

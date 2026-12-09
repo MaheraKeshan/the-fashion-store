@@ -216,7 +216,7 @@ export async function cancelAdminOrder(orderNumber: string, reason: string, acto
         cancelledBy: new Types.ObjectId(actorUserId),
       };
       const updated = await Order.findOneAndUpdate(
-        { _id: order._id, status: currentStatus },
+        { _id: order._id, status: currentStatus, paymentStatus: 'unpaid' },
         { $set: { status: 'cancelled', cancellation } },
         { new: true, runValidators: true, session },
       )

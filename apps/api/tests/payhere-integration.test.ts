@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { AdminAuditEvent } from '../src/models/admin-audit-event.js';
 import { Order } from '../src/models/order.js';
+import { ProductVariant } from '../src/models/product-variant.js';
 
 process.env.NODE_ENV = 'test';
 process.env.PAYHERE_MERCHANT_ID = '1234567';
 process.env.PAYHERE_MERCHANT_SECRET = 'integration-secret';
 
 const { reconcilePayHereNotification } = await import('../src/services/payhere.service.js');
+const { cancelAdminOrder } = await import('../src/services/admin-order.service.js');
+const { ProductServiceError } = await import('../src/services/product.service.js');
 
 const merchantId = process.env.PAYHERE_MERCHANT_ID;
 const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET;
@@ -108,6 +112,200 @@ test('PayHere notifications validate amounts and apply monotonic, idempotent pay
       reconcilePayHereNotification(paidNotification),
       /refunded PayHere payment cannot be marked paid/,
     );
+  } finally {
+    await mongoose.disconnect();
+    await replSet?.stop();
+  }
+});
+
+test('PayHere reconciliation rejects cancelled orders and avoids race inconsistencies with admin cancellation', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-cancel-race-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  const actorUserId = new mongoose.Types.ObjectId().toString();
+  const buildOrderDoc = (
+    orderNumber: string,
+    variantId: mongoose.Types.ObjectId,
+    overrides: Partial<{ status: string; paymentStatus: string }> = {},
+  ) => ({
+    orderNumber,
+    idempotencyKey: randomUUID(),
+    customer: { name: 'Race Test', phone: '0771234567', email: 'race@example.com' },
+    deliveryAddress: { line1: '12 Race Road', area: 'Colombo 03' },
+    items: [
+      {
+        variantId,
+        productName: 'Race Product',
+        productSlug: 'race-product',
+        sku: `RACE-${orderNumber}`,
+        size: 'M',
+        color: 'Black',
+        quantity: 2,
+        unitPriceLkr: 750,
+        lineTotalLkr: 1500,
+      },
+    ],
+    currency: 'LKR',
+    subtotalLkr: 1500,
+    deliveryFeeLkr: 350,
+    totalLkr: 1850,
+    paymentMethod: 'payhere',
+    paymentStatus: overrides.paymentStatus ?? 'unpaid',
+    status: overrides.status ?? 'pending',
+  });
+
+  try {
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_cancel_race',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Promise.all([
+      Order.syncIndexes(),
+      ProductVariant.syncIndexes(),
+      AdminAuditEvent.syncIndexes(),
+    ]);
+
+    const productId = new mongoose.Types.ObjectId();
+
+    // 1. Confirmed order is marked paid by a successful notification
+    const confirmedVariant = await ProductVariant.create({
+      productId,
+      sku: 'RACE-CONFIRMED-01',
+      size: 'M',
+      color: 'Navy',
+      price: 750,
+      stockQuantity: 5,
+      isActive: true,
+    });
+    const confirmedOrder = await Order.create(
+      buildOrderDoc('TFS-PH-CONFIRMED', confirmedVariant._id, { status: 'confirmed' }),
+    );
+    await reconcilePayHereNotification(createNotification('2', confirmedOrder.orderNumber));
+    const confirmedAfter = await Order.findById(confirmedOrder._id).lean().exec();
+    assert.equal(confirmedAfter?.paymentStatus, 'paid');
+
+    // 2. Cancelled order is NOT marked paid by a delayed notification
+    const cancelledVariant = await ProductVariant.create({
+      productId,
+      sku: 'RACE-CANCELLED-01',
+      size: 'L',
+      color: 'Olive',
+      price: 750,
+      stockQuantity: 4,
+      isActive: true,
+    });
+    const cancelledOrder = await Order.create(
+      buildOrderDoc('TFS-PH-CANCELLED', cancelledVariant._id, { status: 'pending' }),
+    );
+    await cancelAdminOrder(cancelledOrder.orderNumber, 'Customer requested cancellation', actorUserId);
+    const variantAfterCancel = await ProductVariant.findById(cancelledVariant._id).lean().exec();
+    assert.equal(variantAfterCancel?.stockQuantity, 6);
+
+    await assert.rejects(
+      reconcilePayHereNotification(createNotification('2', cancelledOrder.orderNumber)),
+      (error: unknown) =>
+        error instanceof ProductServiceError &&
+        error.statusCode === 409 &&
+        /cancelled PayHere order cannot be marked paid/i.test(error.message),
+    );
+    const cancelledAfterNotify = await Order.findById(cancelledOrder._id).lean().exec();
+    assert.equal(cancelledAfterNotify?.status, 'cancelled');
+    assert.equal(cancelledAfterNotify?.paymentStatus, 'unpaid');
+    assert.equal(cancelledAfterNotify?.paymentPaidAt, undefined);
+    assert.equal(cancelledAfterNotify?.paymentReference, undefined);
+
+    // 3. Cancellation after accepted payment does not restore stock or cancel the order
+    const paidVariant = await ProductVariant.create({
+      productId,
+      sku: 'RACE-PAID-01',
+      size: 'S',
+      color: 'Ivory',
+      price: 750,
+      stockQuantity: 3,
+      isActive: true,
+    });
+    const paidOrder = await Order.create(
+      buildOrderDoc('TFS-PH-PAID', paidVariant._id, { status: 'pending' }),
+    );
+    await reconcilePayHereNotification(createNotification('2', paidOrder.orderNumber));
+    await assert.rejects(
+      cancelAdminOrder(paidOrder.orderNumber, 'Too late', actorUserId),
+      (error: unknown) => error instanceof ProductServiceError && error.statusCode === 409,
+    );
+    const paidAfterCancelAttempt = await Order.findById(paidOrder._id).lean().exec();
+    const paidVariantAfter = await ProductVariant.findById(paidVariant._id).lean().exec();
+    assert.equal(paidAfterCancelAttempt?.status, 'pending');
+    assert.equal(paidAfterCancelAttempt?.paymentStatus, 'paid');
+    assert.equal(paidVariantAfter?.stockQuantity, 3);
+    assert.equal(
+      await AdminAuditEvent.countDocuments({
+        resourceType: 'order',
+        resourceId: paidOrder.orderNumber,
+        action: 'order.cancelled',
+      }),
+      0,
+    );
+
+    // 4. Concurrent cancellation and successful PayHere notification across multiple rounds
+    for (let round = 0; round < 5; round += 1) {
+      const initialStock = 10;
+      const raceVariant = await ProductVariant.create({
+        productId,
+        sku: `RACE-CONCURRENT-${round}`,
+        size: 'XL',
+        color: `Color-${round}`,
+        price: 750,
+        stockQuantity: initialStock,
+        isActive: true,
+      });
+      const raceOrderNumber = `TFS-PH-RACE-${round}`;
+      await Order.create(buildOrderDoc(raceOrderNumber, raceVariant._id, { status: 'pending' }));
+
+      const [cancelResult, notifyResult] = await Promise.allSettled([
+        cancelAdminOrder(raceOrderNumber, 'Concurrent cancellation', actorUserId),
+        reconcilePayHereNotification(createNotification('2', raceOrderNumber)),
+      ]);
+
+      const fulfilledCount =
+        (cancelResult.status === 'fulfilled' ? 1 : 0) +
+        (notifyResult.status === 'fulfilled' ? 1 : 0);
+      assert.equal(fulfilledCount, 1, `Round ${round}: exactly one operation must succeed`);
+
+      const finalOrder = await Order.findOne({ orderNumber: raceOrderNumber }).lean().exec();
+      const finalVariant = await ProductVariant.findById(raceVariant._id).lean().exec();
+      const cancelAuditCount = await AdminAuditEvent.countDocuments({
+        resourceType: 'order',
+        resourceId: raceOrderNumber,
+        action: 'order.cancelled',
+      });
+
+      if (cancelResult.status === 'fulfilled') {
+        assert.equal(notifyResult.status, 'rejected');
+        assert.equal(finalOrder?.status, 'cancelled');
+        assert.equal(finalOrder?.paymentStatus, 'unpaid');
+        assert.equal(finalVariant?.stockQuantity, initialStock + 2);
+        assert.equal(cancelAuditCount, 1);
+      } else {
+        assert.equal(notifyResult.status, 'fulfilled');
+        assert.equal(finalOrder?.status, 'pending');
+        assert.equal(finalOrder?.paymentStatus, 'paid');
+        assert.equal(finalVariant?.stockQuantity, initialStock);
+        assert.equal(cancelAuditCount, 0);
+      }
+    }
   } finally {
     await mongoose.disconnect();
     await replSet?.stop();

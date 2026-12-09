@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { getDatabaseStatus } from '../config/database.js';
 import { env } from '../config/env.js';
 import { Order } from '../models/order.js';
 import { ProductServiceError } from './product.service.js';
@@ -110,6 +111,10 @@ export async function reconcilePayHereNotification(input: {
     !timingSafeEqual(suppliedSignature, expectedSignature)
   ) {
     throw new ProductServiceError('Invalid PayHere notification signature.', 400);
+  }
+
+  if (getDatabaseStatus() !== 'connected') {
+    throw new ProductServiceError('PayHere reconciliation is temporarily unavailable.', 503);
   }
 
   const order = await Order.findOne({ orderNumber: input.order_id }).exec();

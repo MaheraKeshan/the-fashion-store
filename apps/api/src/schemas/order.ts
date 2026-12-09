@@ -69,7 +69,16 @@ export const createOrderRequestWithPaymentSchema = z
     items: cartLineItemsSchema,
     paymentMethod: z.enum(['cash-on-delivery', 'payhere']),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.paymentMethod === 'payhere' && !data.customer.email) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['customer', 'email'],
+        message: 'A valid email address is required for PayHere checkout.',
+      });
+    }
+  });
 
 
 export const trackOrderRequestSchema = z

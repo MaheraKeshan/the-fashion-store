@@ -85,6 +85,7 @@ export function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'cash-on-delivery' | 'payhere'>(
     'cash-on-delivery',
   );
+  const [validationError, setValidationError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     fetchCustomerSession(controller.signal)
@@ -180,6 +181,7 @@ export function CheckoutPage() {
     calculatedTotal !== null && Number.isSafeInteger(calculatedTotal) ? calculatedTotal : null;
 
   const updateField = <K extends keyof CheckoutFields>(key: K, value: CheckoutFields[K]) => {
+    if (key === 'email' && validationError) setValidationError('');
     setFields((current) => ({ ...current, [key]: value }));
   };
 
@@ -195,11 +197,18 @@ export function CheckoutPage() {
       return;
     }
 
+    const trimmedEmail = fields.email.trim();
+    if (paymentMethod === 'payhere' && !trimmedEmail) {
+      setValidationError('A valid email address is required for PayHere checkout.');
+      return;
+    }
+    setValidationError('');
+
     const request: CODOrderRequest = {
       customer: {
         name: fields.name,
         phone: fields.phone,
-        ...(fields.email.trim() && { email: fields.email.trim() }),
+        ...(trimmedEmail && { email: trimmedEmail }),
       },
       deliveryAddress: {
         line1: fields.line1,
@@ -351,11 +360,18 @@ export function CheckoutPage() {
                     />
                   </label>
                   <label>
-                    Email <span>(optional)</span>
+                    Email{' '}
+                    {paymentMethod === 'payhere' ? (
+                      <span>(required for PayHere)</span>
+                    ) : (
+                      <span>(optional)</span>
+                    )}
                     <input
                       name="email"
                       type="email"
                       autoComplete="email"
+                      required={paymentMethod === 'payhere'}
+                      maxLength={254}
                       value={fields.email}
                       onChange={(event) => updateField('email', event.target.value)}
                     />
@@ -433,7 +449,10 @@ export function CheckoutPage() {
                       name="paymentMethod"
                       value="cash-on-delivery"
                       checked={paymentMethod === 'cash-on-delivery'}
-                      onChange={() => setPaymentMethod('cash-on-delivery')}
+                      onChange={() => {
+                        setValidationError('');
+                        setPaymentMethod('cash-on-delivery');
+                      }}
                     />
                     Cash on delivery
                   </label>
@@ -449,9 +468,9 @@ export function CheckoutPage() {
                   </label>
                 </fieldset>
 
-                {orderMutation.isError && (
+                {(validationError || orderMutation.isError) && (
                   <p className="catalog-filter-error" role="alert">
-                    {orderMutation.error.message}
+                    {validationError || orderMutation.error?.message}
                   </p>
                 )}
                 <p className="cod-payment-note">

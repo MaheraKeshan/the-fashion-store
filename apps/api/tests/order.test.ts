@@ -3,6 +3,7 @@ import test from 'node:test';
 import { phoneNumbersMatch } from '../src/domain/phone.js';
 import {
   createOrderRequestSchema,
+  createOrderRequestWithPaymentSchema,
   idempotencyKeySchema,
   trackOrderRequestSchema,
 } from '../src/schemas/order.js';
@@ -100,5 +101,83 @@ test('checkout idempotency fingerprints are stable for equivalent item ordering'
     createOrderRequestHash(firstReordered, '507f1f77bcf86cd799439099'),
     createOrderRequestHash(first, '507f1f77bcf86cd799439099'),
   );
+});
+
+test('createOrderRequestWithPaymentSchema keeps email optional for COD and requires valid email for PayHere', () => {
+  const { email: _omitted, ...customerWithoutEmail } = validOrder.customer;
+  const tooLongEmail = `${'a'.repeat(243)}@example.com`;
+  assert.equal(tooLongEmail.length, 255);
+
+  const codOmitted = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: customerWithoutEmail,
+    paymentMethod: 'cash-on-delivery',
+  });
+  assert.equal(codOmitted.success, true);
+  if (codOmitted.success) {
+    assert.equal(codOmitted.data.customer.email, undefined);
+  }
+
+  const codEmpty = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: { ...validOrder.customer, email: '' },
+    paymentMethod: 'cash-on-delivery',
+  });
+  assert.equal(codEmpty.success, true);
+  if (codEmpty.success) {
+    assert.equal(codEmpty.data.customer.email, undefined);
+  }
+
+  const codValid = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    paymentMethod: 'cash-on-delivery',
+  });
+  assert.equal(codValid.success, true);
+  if (codValid.success) {
+    assert.equal(codValid.data.customer.email, 'customer@example.com');
+  }
+
+  const payHereOmitted = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: customerWithoutEmail,
+    paymentMethod: 'payhere',
+  });
+  assert.equal(payHereOmitted.success, false);
+  if (!payHereOmitted.success) {
+    assert.deepEqual(payHereOmitted.error.issues[0]?.path, ['customer', 'email']);
+  }
+
+  const payHereEmpty = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: { ...validOrder.customer, email: '' },
+    paymentMethod: 'payhere',
+  });
+  assert.equal(payHereEmpty.success, false);
+  if (!payHereEmpty.success) {
+    assert.deepEqual(payHereEmpty.error.issues[0]?.path, ['customer', 'email']);
+  }
+
+  const payHereValid = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    paymentMethod: 'payhere',
+  });
+  assert.equal(payHereValid.success, true);
+  if (payHereValid.success) {
+    assert.equal(payHereValid.data.customer.email, 'customer@example.com');
+  }
+
+  const payHereInvalid = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: { ...validOrder.customer, email: 'not-an-email' },
+    paymentMethod: 'payhere',
+  });
+  assert.equal(payHereInvalid.success, false);
+
+  const payHereTooLong = createOrderRequestWithPaymentSchema.safeParse({
+    ...validOrder,
+    customer: { ...validOrder.customer, email: tooLongEmail },
+    paymentMethod: 'payhere',
+  });
+  assert.equal(payHereTooLong.success, false);
 });
 

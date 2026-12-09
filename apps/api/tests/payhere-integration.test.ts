@@ -18,7 +18,11 @@ const { ProductServiceError } = await import('../src/services/product.service.js
 const merchantId = process.env.PAYHERE_MERCHANT_ID;
 const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET;
 
-function createNotification(statusCode: '2' | '-3', orderNumber: string) {
+function createNotification(
+  statusCode: '2' | '-3',
+  orderNumber: string,
+  paymentId = 'PAYHERE-REFERENCE-001',
+) {
   const amount = '1850.00';
   const currency = 'LKR';
   const secretHash = createHash('md5').update(merchantSecret!).digest('hex').toUpperCase();
@@ -33,7 +37,7 @@ function createNotification(statusCode: '2' | '-3', orderNumber: string) {
     payhere_currency: currency,
     status_code: statusCode,
     md5sig: signature,
-    payment_id: 'PAYHERE-REFERENCE-001',
+    payment_id: paymentId,
   };
 }
 
@@ -90,12 +94,18 @@ test('PayHere notifications validate amounts and apply monotonic, idempotent pay
     });
 
     await assert.rejects(
-      reconcilePayHereNotification(createNotification('-3', orderNumber)),
-      /unpaid PayHere order cannot be marked refunded/,
+      reconcilePayHereNotification(createNotification('-3', orderNumber, 'PAYHERE-CB-000')),
+      (error: unknown) =>
+        error instanceof ProductServiceError &&
+        error.statusCode === 409 &&
+        /unpaid PayHere order cannot be marked chargeback/i.test(error.message),
     );
-    assert.equal((await Order.findById(order._id).lean().exec())?.paymentStatus, 'unpaid');
+    const unpaidOrder = await Order.findById(order._id).lean().exec();
+    assert.equal(unpaidOrder?.paymentStatus, 'unpaid');
+    assert.equal(unpaidOrder?.chargebackAt, undefined);
+    assert.equal(unpaidOrder?.chargebackReference, undefined);
 
-    const paidNotification = createNotification('2', orderNumber);
+    const paidNotification = createNotification('2', orderNumber, 'PAYHERE-REFERENCE-001');
     const paidAt = new Date();
     await reconcilePayHereNotification(paidNotification);
     const paidOrder = await Order.findById(order._id).lean().exec();
@@ -106,12 +116,33 @@ test('PayHere notifications validate amounts and apply monotonic, idempotent pay
     await reconcilePayHereNotification(paidNotification);
     assert.equal((await Order.findById(order._id).lean().exec())?.paymentStatus, 'paid');
 
-    await reconcilePayHereNotification(createNotification('-3', orderNumber));
-    assert.equal((await Order.findById(order._id).lean().exec())?.paymentStatus, 'refunded');
+    const chargebackStartedAt = new Date();
+    await reconcilePayHereNotification(createNotification('-3', orderNumber, 'PAYHERE-CB-001'));
+    const chargebackOrder = await Order.findById(order._id).lean().exec();
+    assert.equal(chargebackOrder?.paymentStatus, 'chargeback');
+    assert.equal(chargebackOrder?.paymentReference, 'PAYHERE-REFERENCE-001');
+    assert.equal(chargebackOrder?.paymentPaidAt?.getTime(), paidOrder?.paymentPaidAt?.getTime());
+    assert.equal(chargebackOrder?.chargebackReference, 'PAYHERE-CB-001');
+    assert.ok(chargebackOrder?.chargebackAt && chargebackOrder.chargebackAt >= chargebackStartedAt);
+
+    // Duplicate chargeback notification is idempotent and preserves original metadata
+    await reconcilePayHereNotification(createNotification('-3', orderNumber, 'PAYHERE-CB-002'));
+    const duplicateChargebackOrder = await Order.findById(order._id).lean().exec();
+    assert.equal(duplicateChargebackOrder?.paymentStatus, 'chargeback');
+    assert.equal(duplicateChargebackOrder?.chargebackReference, 'PAYHERE-CB-001');
+    assert.equal(
+      duplicateChargebackOrder?.chargebackAt?.getTime(),
+      chargebackOrder?.chargebackAt?.getTime(),
+    );
+
     await assert.rejects(
       reconcilePayHereNotification(paidNotification),
-      /refunded PayHere payment cannot be marked paid/,
+      (error: unknown) =>
+        error instanceof ProductServiceError &&
+        error.statusCode === 409 &&
+        /chargeback PayHere payment cannot be marked paid/i.test(error.message),
     );
+    assert.equal((await Order.findById(order._id).lean().exec())?.paymentStatus, 'chargeback');
   } finally {
     await mongoose.disconnect();
     await replSet?.stop();
@@ -306,6 +337,102 @@ test('PayHere reconciliation rejects cancelled orders and avoids race inconsiste
         assert.equal(cancelAuditCount, 0);
       }
     }
+  } finally {
+    await mongoose.disconnect();
+    await replSet?.stop();
+  }
+});
+
+test('Concurrent duplicate PayHere chargeback notifications are idempotent and preserve metadata', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-concurrent-cb-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  try {
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_concurrent_cb',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Order.syncIndexes();
+
+    const orderNumber = 'TFS-PH-CONCURRENT-CB';
+    const order = await Order.create({
+      orderNumber,
+      idempotencyKey: randomUUID(),
+      customer: { name: 'Chargeback Race', phone: '0771234567', email: 'cb@example.com' },
+      deliveryAddress: { line1: '12 Race Road', area: 'Colombo 03' },
+      items: [
+        {
+          variantId: new mongoose.Types.ObjectId(),
+          productName: 'Concurrent CB Product',
+          productSlug: 'concurrent-cb-product',
+          sku: 'CB-RACE-001',
+          size: 'M',
+          color: 'Black',
+          quantity: 1,
+          unitPriceLkr: 1500,
+          lineTotalLkr: 1500,
+        },
+      ],
+      currency: 'LKR',
+      subtotalLkr: 1500,
+      deliveryFeeLkr: 350,
+      totalLkr: 1850,
+      paymentMethod: 'payhere',
+      paymentStatus: 'unpaid',
+      status: 'pending',
+    });
+
+    await reconcilePayHereNotification(
+      createNotification('2', orderNumber, 'PAYHERE-ORIG-PAY-001'),
+    );
+    const paidOrder = await Order.findById(order._id).lean().exec();
+    assert.equal(paidOrder?.paymentStatus, 'paid');
+    assert.equal(paidOrder?.paymentReference, 'PAYHERE-ORIG-PAY-001');
+    assert.ok(paidOrder?.paymentPaidAt);
+
+    const [firstResult, secondResult] = await Promise.allSettled([
+      reconcilePayHereNotification(createNotification('-3', orderNumber, 'PAYHERE-CB-CONCURRENT-A')),
+      reconcilePayHereNotification(createNotification('-3', orderNumber, 'PAYHERE-CB-CONCURRENT-B')),
+    ]);
+
+    assert.equal(firstResult.status, 'fulfilled');
+    assert.equal(secondResult.status, 'fulfilled');
+    assert.deepEqual(firstResult.value, { reconciled: true });
+    assert.deepEqual(secondResult.value, { reconciled: true });
+
+    const afterConcurrent = await Order.findById(order._id).lean().exec();
+    assert.equal(afterConcurrent?.paymentStatus, 'chargeback');
+    assert.ok(afterConcurrent?.chargebackAt instanceof Date);
+    assert.ok(
+      afterConcurrent?.chargebackReference === 'PAYHERE-CB-CONCURRENT-A' ||
+        afterConcurrent?.chargebackReference === 'PAYHERE-CB-CONCURRENT-B',
+    );
+    assert.equal(afterConcurrent?.paymentReference, 'PAYHERE-ORIG-PAY-001');
+    assert.equal(afterConcurrent?.paymentPaidAt?.getTime(), paidOrder.paymentPaidAt.getTime());
+
+    // Confirm subsequent duplicate does not alter the winning chargeback metadata
+    await reconcilePayHereNotification(
+      createNotification('-3', orderNumber, 'PAYHERE-CB-CONCURRENT-C'),
+    );
+    const afterFollowUp = await Order.findById(order._id).lean().exec();
+    assert.equal(afterFollowUp?.paymentStatus, 'chargeback');
+    assert.equal(afterFollowUp?.chargebackReference, afterConcurrent.chargebackReference);
+    assert.equal(afterFollowUp?.chargebackAt?.getTime(), afterConcurrent.chargebackAt?.getTime());
+    assert.equal(afterFollowUp?.paymentReference, 'PAYHERE-ORIG-PAY-001');
+    assert.equal(afterFollowUp?.paymentPaidAt?.getTime(), paidOrder.paymentPaidAt.getTime());
   } finally {
     await mongoose.disconnect();
     await replSet?.stop();

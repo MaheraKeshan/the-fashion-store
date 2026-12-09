@@ -44,6 +44,7 @@ test('admin status updates only permit the next fulfillment state', () => {
   );
   assert.equal(canAdvanceOrderStatus('confirmed', 'processing', 'payhere', 'paid'), true);
   assert.equal(canAdvanceOrderStatus('confirmed', 'processing', 'payhere', 'unpaid'), false);
+  assert.equal(canAdvanceOrderStatus('confirmed', 'processing', 'payhere', 'chargeback'), false);
 });
 
 test('cancellation is limited to orders not yet processing', () => {
@@ -55,6 +56,8 @@ test('cancellation is limited to orders not yet processing', () => {
   assert.equal(canCancelOrder('cancelled', 'unpaid'), false);
   assert.equal(canCancelOrder('pending', 'paid'), false);
   assert.equal(canCancelOrder('confirmed', 'refunded'), false);
+  assert.equal(canCancelOrder('pending', 'chargeback'), false);
+  assert.equal(canCancelOrder('confirmed', 'chargeback'), false);
 
   assert.equal(cancelOrderSchema.safeParse({ reason: ' Customer request ' }).success, true);
   assert.equal(cancelOrderSchema.safeParse({ reason: ' no ' }).success, false);
@@ -67,9 +70,11 @@ test('COD cash can only be marked received on delivered unpaid orders', () => {
   assert.equal(canMarkCashReceived('pending', 'unpaid'), false);
   assert.equal(canMarkCashReceived('cancelled', 'unpaid'), false);
   assert.equal(canMarkCashReceived('delivered', 'refunded'), false);
+  assert.equal(canMarkCashReceived('delivered', 'chargeback'), false);
 
   assert.equal(markCashReceivedSchema.safeParse({ status: 'paid' }).success, true);
   assert.equal(markCashReceivedSchema.safeParse({ status: 'refunded' }).success, false);
+  assert.equal(markCashReceivedSchema.safeParse({ status: 'chargeback' }).success, false);
 });
 
 test('admin order numbers must match the generated order format', () => {

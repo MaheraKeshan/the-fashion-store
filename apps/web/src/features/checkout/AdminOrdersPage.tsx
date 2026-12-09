@@ -33,6 +33,18 @@ function formatOrderDate(value: string) {
   }).format(new Date(value));
 }
 
+export function formatAdminPaymentStatus(
+  paymentMethod: AdminOrder['paymentMethod'],
+  paymentStatus: AdminOrder['paymentStatus'],
+) {
+  if (paymentStatus === 'paid') {
+    return paymentMethod === 'payhere' ? 'Paid online' : 'Cash received';
+  }
+  if (paymentStatus === 'chargeback') return 'Chargeback';
+  if (paymentStatus === 'refunded') return 'Refunded';
+  return paymentStatus;
+}
+
 export function AdminOrdersPage() {
   const { csrfToken } = useAdminAuth();
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
@@ -234,13 +246,16 @@ export function AdminOrdersPage() {
                   </ul>
                 </section>
                 <section>
-                  <h2>Cash on delivery</h2>
+                  <h2>
+                    {order.paymentMethod === 'payhere'
+                      ? 'PayHere online payment'
+                      : 'Cash on delivery'}
+                  </h2>
                   <p>Subtotal · {priceFormatter.format(order.subtotalLkr)}</p>
                   <p>Delivery · {priceFormatter.format(order.deliveryFeeLkr)}</p>
                   <strong>Total · {priceFormatter.format(order.totalLkr)}</strong>
                   <p>
-                    Payment ·{' '}
-                    {order.paymentStatus === 'paid' ? 'Cash received' : order.paymentStatus}
+                    Payment · {formatAdminPaymentStatus(order.paymentMethod, order.paymentStatus)}
                   </p>
                 </section>
               </div>

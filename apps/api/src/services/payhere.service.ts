@@ -125,6 +125,9 @@ export async function reconcilePayHereNotification(input: {
     if (order.paymentStatus === 'refunded') {
       throw new ProductServiceError('A refunded PayHere payment cannot be marked paid.', 409);
     }
+    if (order.paymentStatus === 'chargeback') {
+      throw new ProductServiceError('A chargeback PayHere payment cannot be marked paid.', 409);
+    }
     if (order.paymentStatus === 'paid') {
       return { reconciled: true };
     }
@@ -169,19 +172,29 @@ export async function reconcilePayHereNotification(input: {
       if (latestOrder.paymentStatus === 'refunded') {
         throw new ProductServiceError('A refunded PayHere payment cannot be marked paid.', 409);
       }
+      if (latestOrder.paymentStatus === 'chargeback') {
+        throw new ProductServiceError('A chargeback PayHere payment cannot be marked paid.', 409);
+      }
       throw new ProductServiceError('The PayHere order is no longer in a payable state.', 409);
     }
   } else if (input.status_code === '-3') {
     if (order.paymentStatus === 'unpaid') {
-      throw new ProductServiceError('An unpaid PayHere order cannot be marked refunded.', 409);
+      throw new ProductServiceError('An unpaid PayHere order cannot be marked chargeback.', 409);
+    }
+    if (order.paymentStatus === 'refunded') {
+      throw new ProductServiceError('A refunded PayHere payment cannot be marked chargeback.', 409);
+    }
+    if (order.paymentStatus === 'chargeback') {
+      return { reconciled: true };
     }
     if (order.paymentStatus === 'paid') {
       const updated = await Order.findOneAndUpdate(
         { _id: order._id, paymentStatus: 'paid' },
         {
           $set: {
-            paymentStatus: 'refunded',
-            ...(input.payment_id && { paymentReference: input.payment_id }),
+            paymentStatus: 'chargeback',
+            chargebackAt: new Date(),
+            ...(input.payment_id && { chargebackReference: input.payment_id }),
           },
         },
         { new: true, runValidators: true },
@@ -190,9 +203,13 @@ export async function reconcilePayHereNotification(input: {
         .exec();
       if (!updated) {
         const latestOrder = await Order.findById(order._id).select('paymentStatus').lean().exec();
-        if (latestOrder?.paymentStatus !== 'refunded') {
-          throw new ProductServiceError('The PayHere payment status changed unexpectedly.', 409);
+        if (!latestOrder) {
+          throw new ProductServiceError('The PayHere order could not be found.', 404);
         }
+        if (latestOrder.paymentStatus === 'chargeback') {
+          return { reconciled: true };
+        }
+        throw new ProductServiceError('The PayHere payment status changed unexpectedly.', 409);
       }
     }
   }

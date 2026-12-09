@@ -386,7 +386,7 @@ function toAdminOrder(order: {
   deliveryFeeLkr: number;
   totalLkr: number;
   paymentMethod: 'cash-on-delivery' | 'payhere';
-  paymentStatus: 'unpaid' | 'paid' | 'refunded';
+  paymentStatus: PaymentStatus;
   status: string;
   cancellation?: {
     reason?: string | null;

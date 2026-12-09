@@ -82,12 +82,14 @@ const orderSchema = new Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['unpaid', 'paid', 'refunded'],
+      enum: ['unpaid', 'paid', 'refunded', 'chargeback'],
       required: true,
       default: 'unpaid',
     },
     paymentReference: { type: String, trim: true, maxlength: 100 },
     paymentPaidAt: { type: Date },
+    chargebackAt: { type: Date },
+    chargebackReference: { type: String, trim: true, maxlength: 100 },
     cancellation: {
       reason: { type: String, trim: true, maxlength: 300 },
       cancelledAt: { type: Date },

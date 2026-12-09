@@ -8,7 +8,7 @@ export const ORDER_STATUSES = [
 ] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
-export type PaymentStatus = 'unpaid' | 'paid' | 'refunded';
+export type PaymentStatus = 'unpaid' | 'paid' | 'refunded' | 'chargeback';
 
 const nextOrderStatuses: Record<OrderStatus, readonly OrderStatus[]> = {
   pending: ['confirmed'],

@@ -43,7 +43,7 @@ const orderSchema = z.object({
   deliveryFeeLkr: z.number().int().nonnegative(),
   totalLkr: z.number().int().nonnegative(),
   paymentMethod: z.enum(['cash-on-delivery', 'payhere']),
-  paymentStatus: z.enum(['unpaid', 'paid', 'refunded']),
+  paymentStatus: z.enum(['unpaid', 'paid', 'refunded', 'chargeback']),
   status: orderStatusSchema,
   cancellation: z
     .object({

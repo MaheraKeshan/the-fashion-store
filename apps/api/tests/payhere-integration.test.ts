@@ -19,7 +19,7 @@ const merchantId = process.env.PAYHERE_MERCHANT_ID;
 const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET;
 
 function createNotification(
-  statusCode: '2' | '-3',
+  statusCode: '2' | '0' | '-1' | '-2' | '-3',
   orderNumber: string,
   paymentId = 'PAYHERE-REFERENCE-001',
 ) {
@@ -648,6 +648,227 @@ test('Concurrent duplicate PayHere success notifications are idempotent and pres
     assert.equal(afterFollowUp?.paymentStatus, 'paid');
     assert.equal(afterFollowUp?.paymentReference, afterConcurrent.paymentReference);
     assert.equal(afterFollowUp?.paymentPaidAt?.getTime(), afterConcurrent.paymentPaidAt?.getTime());
+  } finally {
+    await mongoose.disconnect();
+    await replSet?.stop();
+  }
+});
+
+test('PayHere notification updates only the matching order and leaves other orders untouched', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-isolation-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  try {
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_isolation',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Order.syncIndexes();
+
+    const makeOrder = (orderNumber: string) => ({
+      orderNumber,
+      idempotencyKey: randomUUID(),
+      customer: { name: 'Isolation Test', phone: '0771234567', email: 'iso@example.com' },
+      deliveryAddress: { line1: '12 Isolation Road', area: 'Colombo 03' },
+      items: [
+        {
+          variantId: new mongoose.Types.ObjectId(),
+          productName: 'Isolation Product',
+          productSlug: 'isolation-product',
+          sku: `ISO-${orderNumber}`,
+          size: 'M',
+          color: 'Black',
+          quantity: 1,
+          unitPriceLkr: 1500,
+          lineTotalLkr: 1500,
+        },
+      ],
+      currency: 'LKR',
+      subtotalLkr: 1500,
+      deliveryFeeLkr: 350,
+      totalLkr: 1850,
+      paymentMethod: 'payhere',
+      paymentStatus: 'unpaid',
+      status: 'pending',
+    });
+
+    const orderA = await Order.create(makeOrder('TFS-PH-ISO-A'));
+    const orderB = await Order.create(makeOrder('TFS-PH-ISO-B'));
+
+    await reconcilePayHereNotification(
+      createNotification('2', orderA.orderNumber, 'PAYHERE-ISO-A-001'),
+    );
+
+    const updatedA = await Order.findById(orderA._id).lean().exec();
+    const untouchedB = await Order.findById(orderB._id).lean().exec();
+
+    assert.equal(updatedA?.paymentStatus, 'paid');
+    assert.equal(updatedA?.paymentReference, 'PAYHERE-ISO-A-001');
+    assert.ok(updatedA?.paymentPaidAt instanceof Date);
+
+    assert.equal(untouchedB?.status, 'pending');
+    assert.equal(untouchedB?.paymentStatus, 'unpaid');
+    assert.equal(untouchedB?.paymentReference, undefined);
+    assert.equal(untouchedB?.paymentPaidAt, undefined);
+    assert.equal(untouchedB?.chargebackAt, undefined);
+    assert.equal(untouchedB?.chargebackReference, undefined);
+  } finally {
+    await mongoose.disconnect();
+    await replSet?.stop();
+  }
+});
+
+test('PayHere non-terminal notification statuses 0, -1, and -2 leave unpaid orders unchanged', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-nonterminal-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  try {
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_nonterminal',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Order.syncIndexes();
+
+    const orderNumber = 'TFS-PH-NONTERM-01';
+    const order = await Order.create({
+      orderNumber,
+      idempotencyKey: randomUUID(),
+      customer: { name: 'NonTerminal Test', phone: '0771234567', email: 'nt@example.com' },
+      deliveryAddress: { line1: '12 NonTerminal Road', area: 'Colombo 03' },
+      items: [
+        {
+          variantId: new mongoose.Types.ObjectId(),
+          productName: 'NonTerminal Product',
+          productSlug: 'nonterminal-product',
+          sku: 'NT-001',
+          size: 'M',
+          color: 'Black',
+          quantity: 1,
+          unitPriceLkr: 1500,
+          lineTotalLkr: 1500,
+        },
+      ],
+      currency: 'LKR',
+      subtotalLkr: 1500,
+      deliveryFeeLkr: 350,
+      totalLkr: 1850,
+      paymentMethod: 'payhere',
+      paymentStatus: 'unpaid',
+      status: 'pending',
+    });
+
+    for (const statusCode of ['0', '-1', '-2'] as const) {
+      const result = await reconcilePayHereNotification(
+        createNotification(statusCode, orderNumber, `PAYHERE-NT-${statusCode}`),
+      );
+      assert.deepEqual(result, { reconciled: true });
+
+      const current = await Order.findById(order._id).lean().exec();
+      assert.equal(current?.paymentStatus, 'unpaid');
+      assert.equal(current?.paymentPaidAt, undefined);
+      assert.equal(current?.paymentReference, undefined);
+      assert.equal(current?.chargebackAt, undefined);
+      assert.equal(current?.chargebackReference, undefined);
+    }
+  } finally {
+    await mongoose.disconnect();
+    await replSet?.stop();
+  }
+});
+
+test('PayHere reconciliation rejects cash-on-delivery orders with 400 without modifying data', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-cod-reject-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  try {
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_cod_reject',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Order.syncIndexes();
+
+    const orderNumber = 'TFS-COD-REJECT-01';
+    const order = await Order.create({
+      orderNumber,
+      idempotencyKey: randomUUID(),
+      customer: { name: 'COD Test', phone: '0771234567' },
+      deliveryAddress: { line1: '12 COD Road', area: 'Colombo 03' },
+      items: [
+        {
+          variantId: new mongoose.Types.ObjectId(),
+          productName: 'COD Product',
+          productSlug: 'cod-product',
+          sku: 'COD-001',
+          size: 'M',
+          color: 'Black',
+          quantity: 1,
+          unitPriceLkr: 1500,
+          lineTotalLkr: 1500,
+        },
+      ],
+      currency: 'LKR',
+      subtotalLkr: 1500,
+      deliveryFeeLkr: 350,
+      totalLkr: 1850,
+      paymentMethod: 'cash-on-delivery',
+      paymentStatus: 'unpaid',
+      status: 'pending',
+    });
+
+    await assert.rejects(
+      reconcilePayHereNotification(createNotification('2', orderNumber, 'PAYHERE-COD-001')),
+      (error: unknown) =>
+        error instanceof ProductServiceError &&
+        error.statusCode === 400 &&
+        /does not use PayHere/.test(error.message),
+    );
+
+    const current = await Order.findById(order._id).lean().exec();
+    assert.equal(current?.status, 'pending');
+    assert.equal(current?.paymentStatus, 'unpaid');
+    assert.equal(current?.paymentPaidAt, undefined);
+    assert.equal(current?.paymentReference, undefined);
+    assert.equal(current?.chargebackAt, undefined);
+    assert.equal(current?.chargebackReference, undefined);
   } finally {
     await mongoose.disconnect();
     await replSet?.stop();

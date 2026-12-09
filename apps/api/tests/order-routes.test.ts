@@ -6,7 +6,12 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { createClient } from 'redis';
+import { Category } from '../src/models/category.js';
 import { Order } from '../src/models/order.js';
+import { Product } from '../src/models/product.js';
+import { ProductVariant } from '../src/models/product-variant.js';
+import { StoreSettings } from '../src/models/store-settings.js';
 
 process.env.NODE_ENV = 'test';
 process.env.PAYHERE_MERCHANT_ID = '1234567';
@@ -19,18 +24,67 @@ const [{ app }, { env }] = await Promise.all([
   import('../src/config/env.js'),
 ]);
 
-test('PayHere routes are registered when the API starts', async () => {
-  const server = createServer(app);
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
+const TEST_CHECKOUT_PREFIX_PATTERN =
+  /^the-fashion-store:rate-limit:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:checkout:$/i;
 
-  const address = server.address();
-  assert.ok(address && typeof address !== 'string');
-  const baseUrl = `http://127.0.0.1:${address.port}`;
+async function trackTestCheckoutKeys(): Promise<() => Promise<void>> {
+  if (!env.RATE_LIMIT_REDIS_URL) {
+    return async () => {};
+  }
+
+  const checkoutStore = rateLimitRedis.createRateLimitStore('checkout') as
+    | { prefix?: string }
+    | undefined;
+  const prefix = checkoutStore?.prefix;
+  if (!prefix || !TEST_CHECKOUT_PREFIX_PATTERN.test(prefix)) {
+    throw new Error(`Unexpected test checkout rate-limit prefix: ${String(prefix)}`);
+  }
+
+  const keyPattern = `${prefix}*`;
+  const client = createClient({ url: env.RATE_LIMIT_REDIS_URL });
+  let baselineKeys: Set<string>;
+  try {
+    await client.connect();
+    baselineKeys = new Set(await client.keys(keyPattern));
+  } catch (error) {
+    if (client.isOpen) {
+      await client.quit();
+    }
+    throw error;
+  }
+
+  return async () => {
+    try {
+      if (client.isOpen) {
+        const currentKeys = await client.keys(keyPattern);
+        const createdKeys = currentKeys.filter((key) => !baselineKeys.has(key));
+        if (createdKeys.length > 0) {
+          await client.del(createdKeys);
+        }
+      }
+    } finally {
+      if (client.isOpen) {
+        await client.quit();
+      }
+    }
+  };
+}
+
+test('PayHere routes are registered when the API starts', async () => {
+  let cleanupTestCheckoutKeys: (() => Promise<void>) | undefined;
+  let server: ReturnType<typeof createServer> | undefined;
 
   try {
+    cleanupTestCheckoutKeys = await trackTestCheckoutKeys();
+    server = createServer(app);
+    await new Promise<void>((resolve, reject) => {
+      server!.once('error', reject);
+      server!.listen(0, '127.0.0.1', resolve);
+    });
+
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
     const root = await fetch(`${baseUrl}/`, {
       headers: { 'X-Request-Id': 'client-controlled-value' },
     });
@@ -83,9 +137,12 @@ test('PayHere routes are registered when the API starts', async () => {
     });
     assert.equal(limitedCheckout.status, 429);
   } finally {
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-    });
+    await cleanupTestCheckoutKeys?.();
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server!.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
     await rateLimitRedis.disconnectRateLimitRedis();
   }
 });
@@ -265,6 +322,21 @@ test('PayHere notification route handles form-urlencoded payloads and rejects ma
     assert.equal(missingFieldResponse.status, 400);
     assert.equal(await missingFieldResponse.text(), 'INVALID');
 
+    // Missing md5sig in form-urlencoded notification
+    const missingSigResponse = await fetch(`${baseUrl}/api/v1/payments/payhere/notify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        merchant_id: merchantId,
+        order_id: orderNumber,
+        payhere_amount: '1850.00',
+        payhere_currency: 'LKR',
+        status_code: '2',
+      }),
+    });
+    assert.equal(missingSigResponse.status, 400);
+    assert.equal(await missingSigResponse.text(), 'INVALID');
+
     const unchangedOrder = await Order.findById(order._id).lean().exec();
     assert.equal(unchangedOrder?.paymentStatus, 'unpaid');
     assert.equal(unchangedOrder?.paymentReference, undefined);
@@ -298,5 +370,158 @@ test('PayHere notification route handles form-urlencoded payloads and rejects ma
     await new Promise<void>((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));
     });
+  }
+});
+
+test('PayHere checkout endpoint creates an order and signed checkout payload with a connected database', async (context) => {
+  let replSet: MongoMemoryReplSet | undefined;
+
+  try {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, name: 'payhere-checkout-route-rs' },
+    });
+  } catch (error) {
+    context.skip(
+      `MongoDB replica-set integration unavailable: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return;
+  }
+
+  let cleanupTestCheckoutKeys: (() => Promise<void>) | undefined;
+  let rateLimitConnected = false;
+  let server: ReturnType<typeof createServer> | undefined;
+
+  try {
+    cleanupTestCheckoutKeys = await trackTestCheckoutKeys();
+    await rateLimitRedis.connectRateLimitRedis();
+    rateLimitConnected = true;
+
+    server = createServer(app);
+    await new Promise<void>((resolve, reject) => {
+      server!.once('error', reject);
+      server!.listen(0, '127.0.0.1', resolve);
+    });
+
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    await mongoose.connect(replSet.getUri(), {
+      dbName: 'fashion_store_payhere_checkout_route',
+      serverSelectionTimeoutMS: 5000,
+    });
+    await mongoose.connection.db?.dropDatabase();
+    await Promise.all([
+      Order.syncIndexes(),
+      Category.syncIndexes(),
+      Product.syncIndexes(),
+      ProductVariant.syncIndexes(),
+      StoreSettings.syncIndexes(),
+    ]);
+
+    await StoreSettings.create({
+      storeKey: 'default',
+      currency: 'LKR',
+      deliveryPricingMethod: 'flat',
+      deliveryFeeLkr: 350,
+      coveredAreas: ['Colombo 03'],
+      deliveryConfirmed: true,
+    });
+
+    const category = await Category.create({
+      name: 'Checkout Route',
+      slug: 'checkout-route',
+      isActive: true,
+    });
+    const product = await Product.create({
+      name: 'Checkout Route Shirt',
+      slug: 'checkout-route-shirt',
+      description: 'PayHere checkout route test product',
+      categoryId: category._id,
+      gender: 'unisex',
+      isActive: true,
+    });
+    const variant = await ProductVariant.create({
+      productId: product._id,
+      sku: 'PH-ROUTE-CHK-01',
+      size: 'M',
+      color: 'Ivory',
+      price: 2500,
+      stockQuantity: 3,
+      isActive: true,
+    });
+
+    const response = await fetch(`${baseUrl}/api/v1/orders/payhere/checkout`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: new URL(env.CLIENT_URL).origin,
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        customer: {
+          name: 'Checkout Route Customer',
+          phone: '0771234567',
+          email: 'checkout-route@example.com',
+        },
+        deliveryAddress: {
+          line1: '12 Checkout Road',
+          area: 'Colombo 03',
+        },
+        items: [{ variantId: variant._id.toString(), quantity: 2 }],
+        paymentMethod: 'payhere',
+      }),
+    });
+
+    assert.equal(response.status, 201);
+    const payload = (await response.json()) as {
+      success: boolean;
+      data: {
+        order: {
+          orderNumber: string;
+          paymentMethod: string;
+          paymentStatus: string;
+          subtotalLkr: number;
+          deliveryFeeLkr: number;
+          totalLkr: number;
+        };
+        checkout: {
+          actionUrl: string;
+          fields: Record<string, string>;
+        };
+      };
+    };
+
+    assert.equal(payload.success, true);
+    assert.equal(payload.data.order.paymentMethod, 'payhere');
+    assert.equal(payload.data.order.paymentStatus, 'unpaid');
+    assert.equal(payload.data.order.subtotalLkr, 5000);
+    assert.equal(payload.data.order.deliveryFeeLkr, 350);
+    assert.equal(payload.data.order.totalLkr, 5350);
+    assert.equal(payload.data.checkout.actionUrl, 'https://sandbox.payhere.lk/pay/checkout');
+    assert.equal(payload.data.checkout.fields.order_id, payload.data.order.orderNumber);
+    assert.equal(payload.data.checkout.fields.amount, '5350.00');
+    assert.equal(payload.data.checkout.fields.currency, 'LKR');
+    assert.equal(payload.data.checkout.fields.email, 'checkout-route@example.com');
+    assert.match(payload.data.checkout.fields.hash ?? '', /^[A-F\d]{32}$/);
+
+    const updatedVariant = await ProductVariant.findById(variant._id).lean().exec();
+    assert.equal(updatedVariant?.stockQuantity, 1);
+  } finally {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
+    await replSet?.stop();
+    await cleanupTestCheckoutKeys?.();
+    if (rateLimitConnected) {
+      await rateLimitRedis.disconnectRateLimitRedis();
+    }
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server!.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
   }
 });

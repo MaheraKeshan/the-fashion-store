@@ -12,6 +12,7 @@ const { ProductServiceError } = await import('../src/services/product.service.js
 const {
   assertPayHereConfigured,
   assertPayHereOrderPayable,
+  buildPayHereCheckout,
   reconcilePayHereNotification,
 } = await import('../src/services/payhere.service.js');
 
@@ -87,4 +88,30 @@ test('reconcilePayHereNotification rejects with 503 and skips DB lookup when dis
   } finally {
     findOneMock.mock.restore();
   }
+});
+
+test('buildPayHereCheckout generates official uppercase MD5 hash and sandbox checkout fields', () => {
+  const merchantId = process.env.PAYHERE_MERCHANT_ID!;
+  const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET!;
+  const orderNumber = 'TFS-HASH-00000001';
+  const totalLkr = 5840;
+  const expectedSecretHash = createHash('md5').update(merchantSecret).digest('hex').toUpperCase();
+  const expectedHash = createHash('md5')
+    .update(`${merchantId}${orderNumber}${totalLkr.toFixed(2)}LKR${expectedSecretHash}`)
+    .digest('hex')
+    .toUpperCase();
+
+  const checkout = buildPayHereCheckout(
+    { orderNumber, totalLkr },
+    { name: 'Hash Customer', phone: '0771234567', email: 'hash@example.com' },
+    { line1: '12 Hash Road', area: 'Colombo 03' },
+  );
+
+  assert.equal(checkout.actionUrl, 'https://sandbox.payhere.lk/pay/checkout');
+  assert.equal(checkout.fields.merchant_id, merchantId);
+  assert.equal(checkout.fields.order_id, orderNumber);
+  assert.equal(checkout.fields.amount, '5840.00');
+  assert.equal(checkout.fields.currency, 'LKR');
+  assert.equal(checkout.fields.email, 'hash@example.com');
+  assert.equal(checkout.fields.hash, expectedHash);
 });

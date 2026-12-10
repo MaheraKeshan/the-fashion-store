@@ -1,4 +1,4 @@
-name: Backend checks
+name: CI checks
 
 on:
   pull_request:
@@ -34,3 +34,16 @@ jobs:
       - run: npm run test:integration --workspace=@fashion-store/api
       - run: npm run build --workspace=@fashion-store/api
       - run: npm audit --audit-level=moderate
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test --workspace=@fashion-store/web
+      - run: npm run typecheck --workspace=@fashion-store/web
+      - run: npm run build --workspace=@fashion-store/web

@@ -90,6 +90,30 @@ Use `npm run dev` for the frontend alone. To run the compiled backend, build it 
 - `npm run typecheck` – type-check both applications
 - `npm run test` – run API unit and schema tests
 - `npm run test:integration --workspace=@fashion-store/api` – run MongoDB replica-set order, stock, payment, and customer-session integration tests
+- `npm run test --workspace=@fashion-store/web` – run frontend Vitest unit and component tests
+- `npm run test:watch --workspace=@fashion-store/web` – run frontend tests in watch mode
+
+## Frontend testing
+
+- Run the frontend test suite once:
+
+  ```bash
+  npm run test --workspace=@fashion-store/web
+  ```
+
+- Run frontend tests in watch mode during development:
+
+  ```bash
+  npm run test:watch --workspace=@fashion-store/web
+  ```
+
+- Run the complete frontend verification checks (tests, TypeScript typecheck, and production build):
+
+  ```bash
+  npm run test --workspace=@fashion-store/web && npm run typecheck --workspace=@fashion-store/web && npm run build --workspace=@fashion-store/web
+  ```
+
+- Frontend tests run in `jsdom` with Vitest and React Testing Library using mocked `fetch` API responses and isolated `localStorage`; they do not require MongoDB, Redis, PayHere, or production credentials.
 
 ## API endpoints
 

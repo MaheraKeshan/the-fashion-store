@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type QueryFilter, type PipelineStage } from 'mongoose';
 import { Category } from '../models/category.js';
 import { Collection } from '../models/collection.js';
 import { Product } from '../models/product.js';
@@ -6,7 +6,7 @@ import { ProductVariant } from '../models/product-variant.js';
 import type { ListProductsQuery } from '../schemas/product.js';
 import { getDatabaseStatus } from '../config/database.js';
 
-type ProductFilter = FilterQuery<typeof Product>;
+type ProductFilter = QueryFilter<typeof Product>;
 
 interface CatalogVariant {
   _id: Types.ObjectId;

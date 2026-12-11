@@ -30,12 +30,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck --workspace=@fashion-store/api
+      - name: Typecheck API scripts
+        run: npm run typecheck:scripts --workspace=@fashion-store/api
       - run: npm run test --workspace=@fashion-store/api
       - run: npm run test:integration --workspace=@fashion-store/api
       - run: npm run build --workspace=@fashion-store/api
       - run: npm audit --audit-level=moderate
-      - name: Typecheck API scripts
-  run: npm run typecheck:scripts --workspace=@fashion-store/api
 
   frontend:
     runs-on: ubuntu-latest

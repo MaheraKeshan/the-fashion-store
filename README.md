@@ -148,6 +148,10 @@ Use `npm run dev` for the frontend alone. To run the compiled backend, build it 
 - `PATCH /api/v1/admin/orders/:orderNumber/cancel` – cancel an unpaid pending or confirmed order with a reason and restore stock transactionally
 - `PATCH /api/v1/admin/orders/:orderNumber/payment-status` – record COD cash as received only after delivery; refunds are not supported
 
+### Security Documentation
+
+- [Frontend & Backend Security Test Plan](docs/security/SECURITY_TEST_PLAN.md)
+ 
 ## Importing products
 
 Add verified categories, collections, products, and per-variant prices/stock to `apps/api/data/products.template.json`. Products reference taxonomy by slug in the file; include each referenced category and collection. The importer validates the entire file and runs as a dry run by default:

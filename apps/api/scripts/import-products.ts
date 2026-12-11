@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import path, { resolve } from 'node:path';
 import process from 'node:process';
-import { Types } from 'mongoose';
+import { pathToFileURL } from 'node:url';
+import mongoose, { type ClientSession, Types } from 'mongoose';
 import { z } from 'zod';
 import { connectDatabase } from '../src/config/database.js';
 import { env } from '../src/config/env.js';
@@ -84,7 +85,7 @@ const productImportSchema = z
   })
   .strict();
 
-const importFileSchema = z
+export const importFileSchema = z
   .object({
     categories: z.array(categoryImportSchema).default([]),
     collections: z.array(collectionImportSchema).default([]),
@@ -92,7 +93,7 @@ const importFileSchema = z
   })
   .strict();
 
-type ImportFile = z.infer<typeof importFileSchema>;
+export type ImportFile = z.infer<typeof importFileSchema>;
 
 function getArguments(args: string[]) {
   let file: string | undefined;
@@ -126,7 +127,7 @@ function assertUnique(values: string[], label: string) {
   }
 }
 
-function validateImportReferences(input: ImportFile) {
+export function validateImportReferences(input: ImportFile) {
   const categorySlugs = new Set(input.categories.map((category) => category.slug));
   const collectionSlugs = new Set(input.collections.map((collection) => collection.slug));
 
@@ -186,19 +187,19 @@ function validateImportReferences(input: ImportFile) {
   );
 }
 
-async function assertExistingSkusBelongToTheirProduct(input: ImportFile) {
+async function assertExistingSkusBelongToTheirProduct(input: ImportFile, session: ClientSession) {
   const productSlugs = input.products.map((product) => product.slug);
   const skus = input.products.flatMap((product) => product.variants.map((variant) => variant.sku));
-  const [existingProducts, existingVariants] = await Promise.all([
-    Product.find({ slug: { $in: productSlugs } })
-      .select('_id slug')
-      .lean()
-      .exec(),
-    ProductVariant.find({ sku: { $in: skus } })
-      .select('sku productId')
-      .lean()
-      .exec(),
-  ]);
+  const existingProducts = await Product.find({ slug: { $in: productSlugs } })
+    .session(session)
+    .select('_id slug')
+    .lean()
+    .exec();
+  const existingVariants = await ProductVariant.find({ sku: { $in: skus } })
+    .session(session)
+    .select('sku productId')
+    .lean()
+    .exec();
   const productIdsBySlug = new Map(existingProducts.map((product) => [product.slug, product._id]));
   const variantsBySku = new Map(
     existingVariants.map((variant) => [variant.sku, variant.productId]),
@@ -215,7 +216,7 @@ async function assertExistingSkusBelongToTheirProduct(input: ImportFile) {
   }
 }
 
-async function importRecords(input: ImportFile) {
+async function importRecords(input: ImportFile, session: ClientSession) {
   const categoryIds = new Map<string, Types.ObjectId>();
   for (const category of input.categories) {
     const savedCategory = await Category.findOneAndUpdate(
@@ -230,7 +231,7 @@ async function importRecords(input: ImportFile) {
         },
         $setOnInsert: { parentId: null },
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, session },
     )
       .select('_id')
       .exec();
@@ -242,7 +243,7 @@ async function importRecords(input: ImportFile) {
     await Category.updateOne(
       { _id: categoryIds.get(category.slug) },
       { $set: { parentId: category.parentSlug ? categoryIds.get(category.parentSlug) : null } },
-      { runValidators: true },
+      { runValidators: true, session },
     ).exec();
   }
 
@@ -258,7 +259,7 @@ async function importRecords(input: ImportFile) {
           isActive: collection.isActive,
         },
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, session },
     )
       .select('_id')
       .exec();
@@ -286,7 +287,7 @@ async function importRecords(input: ImportFile) {
           isFeatured: product.isFeatured,
         },
       },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true, session },
     )
       .select('_id')
       .exec();
@@ -297,7 +298,7 @@ async function importRecords(input: ImportFile) {
       await ProductVariant.findOneAndUpdate(
         { sku: variant.sku },
         { $set: { ...variant, productId: savedProduct._id } },
-        { upsert: true, runValidators: true, setDefaultsOnInsert: true },
+        { upsert: true, runValidators: true, setDefaultsOnInsert: true, session },
       ).exec();
       importedVariants += 1;
     }
@@ -306,8 +307,20 @@ async function importRecords(input: ImportFile) {
   return { importedProducts, importedVariants };
 }
 
-async function main() {
-  const { file, apply } = getArguments(process.argv.slice(2));
+export async function applyCatalogImport(input: ImportFile) {
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => {
+      await assertExistingSkusBelongToTheirProduct(input, session);
+      return importRecords(input, session);
+    });
+  } finally {
+    await session.endSession();
+  }
+}
+
+export async function runCatalogImport(args: string[]) {
+  const { file, apply } = getArguments(args);
   const inputValue: unknown = JSON.parse(await readFile(file, 'utf8'));
   const result = importFileSchema.safeParse(inputValue);
 
@@ -338,8 +351,7 @@ async function main() {
   if (!connected) throw new Error('Could not connect to MongoDB; no records were imported.');
 
   try {
-    await assertExistingSkusBelongToTheirProduct(result.data);
-    const imported = await importRecords(result.data);
+    const imported = await applyCatalogImport(result.data);
     console.log(
       `Imported ${result.data.categories.length} categories, ${result.data.collections.length} collections, ${imported.importedProducts} products, and ${imported.importedVariants} variants.`,
     );
@@ -348,7 +360,13 @@ async function main() {
   }
 }
 
-main().catch((error: unknown) => {
-  console.error('Catalog import failed:', error);
-  process.exitCode = 1;
-});
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  runCatalogImport(process.argv.slice(2)).catch((error: unknown) => {
+    console.error('Catalog import failed:', error);
+    process.exitCode = 1;
+  });
+}

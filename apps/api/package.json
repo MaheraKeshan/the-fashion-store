@@ -11,8 +11,9 @@
     "import:products": "tsx scripts/import-products.ts",
     "start": "node dist/server.js",
     "test": "tsx --test tests/catalog-models.test.ts tests/cart.test.ts tests/store-settings.test.ts tests/order.test.ts tests/order-routes.test.ts tests/payhere.test.ts tests/admin-orders.test.ts tests/admin-auth.test.ts tests/customer-auth.test.ts tests/production-readiness.test.ts tests/prepare-database-indexes.test.ts",
-    "test:integration": "tsx --test tests/order-integration.test.ts tests/payhere-integration.test.ts tests/customer-auth-integration.test.ts tests/customer-saved-items-integration.test.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "test:integration": "tsx --test tests/order-integration.test.ts tests/payhere-integration.test.ts tests/customer-auth-integration.test.ts tests/customer-saved-items-integration.test.ts tests/import-products-integration.test.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json"
   },
   "dependencies": {
     "cors": "^2.8.5",

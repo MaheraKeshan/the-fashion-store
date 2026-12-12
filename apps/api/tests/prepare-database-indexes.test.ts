@@ -10,6 +10,8 @@ test('importing prepare-database-indexes registers all expected models without s
   const registered = new Set(mongoose.modelNames());
   for (const expectedModel of [
     'AdminAuditEvent',
+    'AdminBootstrapState',
+    'AdminInvitation',
     'AdminSession',
     'AdminUser',
     'Category',

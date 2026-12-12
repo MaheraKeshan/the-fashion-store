@@ -1,69 +1,45 @@
 import 'dotenv/config';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
 import { connectDatabase } from '../config/database.js';
-import { AdminAuditEvent } from '../models/admin-audit-event.js';
-import { AdminUser } from '../models/admin-user.js';
-import { createAdminAccountSchema } from '../schemas/admin-auth.js';
-import { hashAdminPassword } from '../services/admin-auth.service.js';
+import { provisionInitialAdmin } from '../services/admin-bootstrap.service.js';
 
-async function createInitialAdmin() {
-  const input = createAdminAccountSchema.parse({
-    email: process.env.ADMIN_INITIAL_EMAIL,
-    password: process.env.ADMIN_INITIAL_PASSWORD,
-  });
-  if (!(await connectDatabase())) {
-    throw new Error('A connected MongoDB database is required to create an administrator.');
-  }
-  if (await AdminUser.exists({ role: 'admin', isActive: true })) {
+export async function runCreateAdminCli(args: string[] = process.argv.slice(2)) {
+  if (args.length > 0) {
     throw new Error(
-      'An active administrator already exists; bootstrap account creation was refused.',
+      'Do not pass credentials as command-line arguments. Use ADMIN_INITIAL_EMAIL and ADMIN_INITIAL_PASSWORD.',
     );
   }
 
-  const passwordHash = await hashAdminPassword(input.password);
-  const session = await mongoose.startSession();
-  try {
-    const createdAdminId = await session.withTransaction(async () => {
-      if (await AdminUser.exists({ role: 'admin', isActive: true }).session(session)) {
-        throw new Error(
-          'An active administrator already exists; bootstrap account creation was refused.',
-        );
-      }
-
-      const [admin] = await AdminUser.create(
-        [{ email: input.email, passwordHash, role: 'admin', isActive: true }],
-        { session },
-      );
-      await AdminAuditEvent.create(
-        [
-          {
-            actorUserId: admin._id,
-            action: 'admin.account.created',
-            resourceType: 'admin-user',
-            resourceId: admin._id.toString(),
-            before: null,
-            after: { email: admin.email, role: admin.role },
-          },
-        ],
-        { session },
-      );
-      return admin._id.toString();
-    });
-    if (!createdAdminId) throw new Error('The administrator account was not created.');
-  } finally {
-    await session.endSession();
+  if (!(await connectDatabase())) {
+    throw new Error('A connected MongoDB database is required to create an administrator.');
   }
 
-  console.log(
-    `Administrator account created for ${input.email}. Remove bootstrap credentials now.`,
-  );
+  try {
+    const created = await provisionInitialAdmin({
+      email: process.env.ADMIN_INITIAL_EMAIL,
+      password: process.env.ADMIN_INITIAL_PASSWORD,
+    });
+    console.log(
+      `Administrator account created for ${created.email}. Remove bootstrap credentials now.`,
+    );
+    return created;
+  } finally {
+    await mongoose.disconnect();
+  }
 }
 
-createInitialAdmin()
-  .catch((error: unknown) => {
-    console.error('Administrator account creation failed:', error);
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  runCreateAdminCli().catch((error: unknown) => {
+    console.error(
+      'Administrator account creation failed:',
+      error instanceof Error ? error.message : 'Unknown error.',
+    );
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    await mongoose.disconnect();
   });
+}

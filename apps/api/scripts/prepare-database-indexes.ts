@@ -15,6 +15,8 @@ import '../src/models/order.js';
 import '../src/models/product-variant.js';
 import '../src/models/product.js';
 import '../src/models/store-settings.js';
+import '../src/models/admin-bootstrap-state.js';
+import '../src/models/admin-invitation.js';
 
 export interface IndexPreparableModel {
   modelName: string;

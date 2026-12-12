@@ -1,8 +1,19 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { env } from '../config/env.js';
 import { ProductServiceError } from '../services/product.service.js';
 import { resolveAdminSession, type AdminSessionContext } from '../services/admin-auth.service.js';
 import { readAdminSessionCookie } from '../utils/admin-session-cookie.js';
+
+export function requireSameOrigin(req: Request, res: Response, next: NextFunction) {
+  if (req.get('origin') !== new URL(env.CLIENT_URL).origin) {
+    res
+      .status(403)
+      .json({ success: false, message: 'Administrator requests must come from the store website.' });
+    return;
+  }
+  next();
+}
 
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   try {

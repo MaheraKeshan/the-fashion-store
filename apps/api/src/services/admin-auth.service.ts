@@ -75,7 +75,7 @@ export async function verifyAdminPassword(password: string, passwordHash: string
   return timingSafeEqual(actualKey, expectedKey);
 }
 
-function hashSessionToken(token: string) {
+export function hashOpaqueToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
@@ -100,7 +100,7 @@ export async function createAdminSession(email: string, password: string) {
   }
 
   const token = randomBytes(32).toString('base64url');
-  const tokenHash = hashSessionToken(token);
+  const tokenHash = hashOpaqueToken(token);
   const csrfToken = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);
   const session = await mongoose.startSession();
@@ -146,7 +146,7 @@ export async function createAdminSession(email: string, password: string) {
 
 export async function resolveAdminSession(token: string): Promise<AdminSessionContext | null> {
   assertDatabaseConnected();
-  const tokenHash = hashSessionToken(token);
+  const tokenHash = hashOpaqueToken(token);
   const session = await AdminSession.findOne({
     tokenHash,
     expiresAt: { $gt: new Date() },

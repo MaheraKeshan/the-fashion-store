@@ -11,6 +11,14 @@ export const envSchema = z
     RATE_LIMIT_REDIS_URL: z.string().url().optional(),
     PASSWORD_RESET_WEBHOOK_URL: z.string().url().optional(),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(30),
+    ADMIN_INVITATION_ENCRYPTION_KEY: z
+      .string()
+      .trim()
+      .regex(
+        /^[a-f\d]{64}$/i,
+        'ADMIN_INVITATION_ENCRYPTION_KEY must be a 64-character hexadecimal (256-bit) key.',
+      )
+      .optional(),
     PAYHERE_MERCHANT_ID: z.string().trim().min(1).optional(),
     PAYHERE_MERCHANT_SECRET: z.string().trim().min(1).optional(),
     PAYHERE_NOTIFY_URL: z.string().url().optional(),
@@ -76,6 +84,14 @@ export const envSchema = z
         code: 'custom',
         path: ['PASSWORD_RESET_WEBHOOK_URL'],
         message: 'PASSWORD_RESET_WEBHOOK_URL is required in production.',
+      });
+    }
+
+    if (!value.ADMIN_INVITATION_ENCRYPTION_KEY) {
+      context.addIssue({
+        code: 'custom',
+        path: ['ADMIN_INVITATION_ENCRYPTION_KEY'],
+        message: 'ADMIN_INVITATION_ENCRYPTION_KEY is required in production.',
       });
     }
 

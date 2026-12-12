@@ -7,6 +7,12 @@ const adminAuditEventSchema = new Schema(
       type: String,
       enum: [
         'admin.account.created',
+        'admin.account.recovered',
+        'admin.account.activated',
+        'admin.account.deactivated',
+        'admin.invitation.created',
+        'admin.invitation.accepted',
+        'admin.invitation.revoked',
         'admin.session.created',
         'admin.session.revoked',
         'delivery.settings.updated',

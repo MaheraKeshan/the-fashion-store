@@ -27,6 +27,8 @@ test('production environment requires database, HTTPS and reset delivery', () =>
     MONGODB_URI: 'mongodb://mongodb.example.com:27017/fashion-store',
     RATE_LIMIT_REDIS_URL: 'rediss://redis.example.com:6380',
     PASSWORD_RESET_WEBHOOK_URL: 'https://hooks.example.com/password-reset',
+    ADMIN_INVITATION_ENCRYPTION_KEY:
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     PAYHERE_MERCHANT_ID: '1234567',
     PAYHERE_MERCHANT_SECRET: 'real-api-secret',
     PAYHERE_NOTIFY_URL: 'https://api.example.com/api/v1/payments/payhere/notify',
@@ -80,4 +82,30 @@ test('production password-reset and payment webhook URLs must use HTTPS', () => 
       `${key} should require HTTPS`,
     );
   }
+});
+
+test('production requires a 64-hex-character ADMIN_INVITATION_ENCRYPTION_KEY', () => {
+  const baseProduction = {
+    NODE_ENV: 'production',
+    CLIENT_URL: 'https://shop.example.com',
+    MONGODB_URI: 'mongodb://mongodb.example.com:27017/fashion-store',
+    RATE_LIMIT_REDIS_URL: 'rediss://redis.example.com:6380',
+    PASSWORD_RESET_WEBHOOK_URL: 'https://hooks.example.com/password-reset',
+    PAYHERE_MERCHANT_ID: '1234567',
+    PAYHERE_MERCHANT_SECRET: 'real-api-secret',
+    PAYHERE_NOTIFY_URL: 'https://api.example.com/api/v1/payments/payhere/notify',
+  };
+
+  assert.throws(
+    () => parseEnvironment(baseProduction),
+    (error: unknown) => error instanceof ZodError,
+  );
+  assert.throws(
+    () =>
+      parseEnvironment({
+        ...baseProduction,
+        ADMIN_INVITATION_ENCRYPTION_KEY: 'too-short',
+      }),
+    (error: unknown) => error instanceof ZodError,
+  );
 });

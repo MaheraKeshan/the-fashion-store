@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   assertProductionReplicaSet,
   connectDatabase,
@@ -5,8 +7,29 @@ import {
 } from './config/database.js';
 import { env } from './config/env.js';
 import { connectRateLimitRedis, disconnectRateLimitRedis } from './config/rate-limit-store.js';
-import { createInvitationDeliveryCoordinator } from './services/admin-accounts.service.js';
+import {
+  createInvitationDeliveryCoordinator,
+  type InvitationDeliveryCoordinator,
+} from './services/admin-accounts.service.js';
 import { getStoreSettings } from './services/store-settings.service.js';
+
+export function createShutdownDependenciesHandler(
+  deliveryCoordinator: Pick<InvitationDeliveryCoordinator, 'stopAndDrain'>,
+  disconnectFn: () => Promise<void> = disconnectDependencies,
+) {
+  let shutdownPromise: Promise<void> | null = null;
+
+  return () => {
+    if (shutdownPromise) return shutdownPromise;
+
+    shutdownPromise = (async () => {
+      await deliveryCoordinator.stopAndDrain();
+      await disconnectFn();
+    })();
+
+    return shutdownPromise;
+  };
+}
 
 async function startServer() {
   await connectRateLimitRedis();
@@ -32,13 +55,19 @@ async function startServer() {
   server.requestTimeout = 30_000;
   server.keepAliveTimeout = 5_000;
 
+  const drainAndDisconnect = createShutdownDependenciesHandler(deliveryCoordinator);
+
   server.on('error', (error: NodeJS.ErrnoException) => {
     console.error('The API server could not listen.', {
       code: error.code ?? 'UNKNOWN',
       port: env.PORT,
     });
     process.exitCode = 1;
-    void disconnectDependencies();
+    void drainAndDisconnect().catch((shutdownError: unknown) => {
+      console.error('Shutdown after server error failed.', {
+        reason: shutdownError instanceof Error ? shutdownError.name : 'unknown',
+      });
+    });
   });
 
   let isShuttingDown = false;
@@ -54,20 +83,17 @@ async function startServer() {
 
     server.close(() => {
       clearTimeout(forceCloseTimer);
-      void deliveryCoordinator
-        .stopAndDrain()
-        .then(() => disconnectDependencies())
-        .then(
-          () => {
-            process.exitCode = 0;
-          },
-          (error: unknown) => {
-            console.error('MongoDB disconnect during shutdown failed.', {
-              reason: error instanceof Error ? error.name : 'unknown',
-            });
-            process.exitCode = 1;
-          },
-        );
+      void drainAndDisconnect().then(
+        () => {
+          process.exitCode = 0;
+        },
+        (error: unknown) => {
+          console.error('MongoDB disconnect during shutdown failed.', {
+            reason: error instanceof Error ? error.name : 'unknown',
+          });
+          process.exitCode = 1;
+        },
+      );
     });
   };
   process.once('SIGINT', () => shutdown('SIGINT'));
@@ -85,17 +111,23 @@ async function disconnectDependencies(): Promise<void> {
   }
 }
 
-startServer().catch(async (error: unknown) => {
-  console.error('Failed to start API server.', {
-    reason:
-      env.NODE_ENV === 'production'
-        ? error instanceof Error
-          ? error.name
-          : 'unknown'
-        : error instanceof Error
-          ? error.message
-          : 'unknown',
+const isDirectExecution =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  startServer().catch(async (error: unknown) => {
+    console.error('Failed to start API server.', {
+      reason:
+        env.NODE_ENV === 'production'
+          ? error instanceof Error
+            ? error.name
+            : 'unknown'
+          : error instanceof Error
+            ? error.message
+            : 'unknown',
+    });
+    await disconnectDependencies();
+    process.exitCode = 1;
   });
-  await disconnectDependencies();
-  process.exitCode = 1;
-});
+}

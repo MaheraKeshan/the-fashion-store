@@ -35,16 +35,36 @@ function resolveKeyRing(): Map<string, Buffer> {
   }
 
   const previous = env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS;
-  if (previous) {
-    for (const entry of previous.split(',')) {
+  if (previous !== undefined) {
+    const trimmedPrevious = previous.trim();
+    if (!trimmedPrevious) {
+      throw new ProductServiceError(
+        'Administrator invitation previous encryption keys configuration is invalid.',
+        503,
+      );
+    }
+
+    for (const rawEntry of trimmedPrevious.split(',')) {
+      const entry = rawEntry.trim();
       const separatorIndex = entry.indexOf(':');
-      if (separatorIndex <= 0) continue;
+      if (separatorIndex <= 0) {
+        throw new ProductServiceError(
+          'Administrator invitation previous encryption keys configuration is invalid.',
+          503,
+        );
+      }
+
       const version = entry.slice(0, separatorIndex).trim();
       const hex = entry.slice(separatorIndex + 1).trim();
       const parsed = parseHexKey(hex);
-      if (parsed && /^[a-zA-Z0-9_-]{1,16}$/.test(version) && !ring.has(version)) {
-        ring.set(version, parsed);
+      if (!parsed || !/^[a-zA-Z0-9_-]{1,16}$/.test(version) || ring.has(version)) {
+        throw new ProductServiceError(
+          'Administrator invitation previous encryption keys configuration is invalid.',
+          503,
+        );
       }
+
+      ring.set(version, parsed);
     }
   }
 
@@ -69,6 +89,7 @@ function buildInvitationAad(invitationId: string, email: string, keyVersion?: st
 
 export function assertInvitationEncryptionConfigured() {
   resolveActiveKey();
+  resolveKeyRing();
 }
 
 export function encryptInvitationToken(

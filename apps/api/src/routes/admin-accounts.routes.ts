@@ -167,27 +167,3 @@ adminAccountsRouter.patch(
     }
   },
 );
-
-adminAccountsRouter.post(
-  '/invitations/:id/revoke',
-  requireSameOrigin,
-  requireAdmin,
-  adminAccountMutationRateLimit,
-  async (req, res, next) => {
-    try {
-      const invitationId = adminAccountIdSchema.parse(req.params.id);
-      const invitation = await revokeAdminInvitation(getAdminContext(res).actor.id, invitationId);
-      res.status(200).json({ success: true, data: { invitation } });
-    } catch (error) {
-      if (error instanceof ZodError) {
-        res.status(400).json({
-          success: false,
-          message: 'Invalid administrator invitation identifier.',
-          errors: error.issues,
-        });
-        return;
-      }
-      next(error);
-    }
-  },
-);

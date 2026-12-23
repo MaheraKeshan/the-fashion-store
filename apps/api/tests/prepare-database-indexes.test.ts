@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import mongoose from 'mongoose';
+import { AdminInvitation } from '../src/models/admin-invitation.js';
 import {
   prepareModelIndexes,
   type IndexPreparableModel,
@@ -27,6 +28,17 @@ test('importing prepare-database-indexes registers all expected models without s
     assert.ok(registered.has(expectedModel), `Expected model ${expectedModel} to be registered`);
   }
   assert.equal(process.exitCode, undefined);
+
+  const invitationIndexes = AdminInvitation.schema.indexes();
+  const hasPendingDeliveryIndex = invitationIndexes.some(
+    ([fields, options]) =>
+      fields.deliveryStatus === 1 &&
+      fields.deliveryNextAttemptAt === 1 &&
+      fields.deliveryClaimedAt === 1 &&
+      (options as { partialFilterExpression?: { status?: string } })?.partialFilterExpression
+        ?.status === 'pending',
+  );
+  assert.equal(hasPendingDeliveryIndex, true);
 });
 
 test('prepareModelIndexes awaits void createIndexes() in Mongoose 8 and logs progress', async () => {

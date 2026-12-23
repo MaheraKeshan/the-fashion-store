@@ -43,6 +43,36 @@ export interface SafeAdminInvitationSummary {
   expiresAt: string;
 }
 
+export interface SafeAdminInvitationListItem {
+  id: string;
+  email: string;
+  status: 'pending' | 'accepted' | 'revoked';
+  deliveryStatus: InvitationDeliveryStatus;
+  deliveryAttempts: number;
+  deliveryNextAttemptAt: string | null;
+  deliveryLastAttemptAt: string | null;
+  deliveredAt: string | null;
+  deliveryLastError: string | null;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListAdminInvitationsResult {
+  invitations: SafeAdminInvitationListItem[];
+  pagination: {
+    nextCursor?: string;
+  };
+}
+
+export interface InvitationDeliveryCoordinator {
+  start: (intervalMs?: number) => void;
+  triggerSweep: () => Promise<void>;
+  stopAndDrain: () => Promise<void>;
+}
+
 export interface SafeRevokedAdminInvitationSummary {
   id: string;
   email: string;
@@ -120,40 +150,43 @@ function toSafeAdminSummary(user: {
 
 async function recordDeliveryFailure(
   invitationId: mongoose.Types.ObjectId,
+  claimId: string,
   attempts: number,
   errorCode: string,
   retryDelayMs?: number,
-): Promise<InvitationDeliveryStatus> {
+): Promise<InvitationDeliveryStatus | null> {
   const exhausted = attempts >= MAX_INVITATION_DELIVERY_ATTEMPTS;
   if (exhausted) {
-    await AdminInvitation.updateOne(
-      { _id: invitationId, deliveryStatus: 'delivering' },
+    const result = await AdminInvitation.updateOne(
+      { _id: invitationId, deliveryStatus: 'delivering', deliveryClaimId: claimId },
       {
         $set: {
           deliveryStatus: 'failed',
           deliveryNextAttemptAt: null,
           deliveryClaimedAt: null,
+          deliveryClaimId: null,
           deliveryLastError: errorCode,
           encryptedToken: null,
         },
       },
     ).exec();
-    return 'failed';
+    return result.matchedCount > 0 ? 'failed' : null;
   }
 
   const delayMs = retryDelayMs ?? RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attempts - 1);
-  await AdminInvitation.updateOne(
-    { _id: invitationId, deliveryStatus: 'delivering' },
+  const result = await AdminInvitation.updateOne(
+    { _id: invitationId, deliveryStatus: 'delivering', deliveryClaimId: claimId },
     {
       $set: {
         deliveryStatus: 'retry_scheduled',
         deliveryNextAttemptAt: new Date(Date.now() + delayMs),
         deliveryClaimedAt: null,
+        deliveryClaimId: null,
         deliveryLastError: errorCode,
       },
     },
   ).exec();
-  return 'retry_scheduled';
+  return result.matchedCount > 0 ? 'retry_scheduled' : null;
 }
 
 export async function processAdminInvitationDelivery(
@@ -163,6 +196,7 @@ export async function processAdminInvitationDelivery(
   assertDatabaseConnected();
   const now = new Date();
   const claimTimeoutMs = options?.claimTimeoutMs ?? DELIVERY_CLAIM_TIMEOUT_MS;
+  const claimId = randomBytes(16).toString('hex');
 
   const claimed = await AdminInvitation.findOneAndUpdate(
     {
@@ -183,6 +217,7 @@ export async function processAdminInvitationDelivery(
       $set: {
         deliveryStatus: 'delivering',
         deliveryClaimedAt: now,
+        deliveryClaimId: claimId,
         deliveryLastAttemptAt: now,
       },
       $inc: { deliveryAttempts: 1 },
@@ -200,6 +235,7 @@ export async function processAdminInvitationDelivery(
     const errorCode = !env.PASSWORD_RESET_WEBHOOK_URL ? 'webhook_unconfigured' : 'missing_payload';
     const status = await recordDeliveryFailure(
       claimed._id,
+      claimId,
       claimed.deliveryAttempts,
       errorCode,
       options?.retryDelayMs,
@@ -218,19 +254,20 @@ export async function processAdminInvitationDelivery(
     console.error('Administrator invitation payload decryption failed.', {
       reason: error instanceof Error ? error.name : 'unknown',
     });
-    await AdminInvitation.updateOne(
-      { _id: claimed._id, deliveryStatus: 'delivering' },
+    const result = await AdminInvitation.updateOne(
+      { _id: claimed._id, deliveryStatus: 'delivering', deliveryClaimId: claimId },
       {
         $set: {
           deliveryStatus: 'failed',
           deliveryNextAttemptAt: null,
           deliveryClaimedAt: null,
+          deliveryClaimId: null,
           deliveryLastError: 'decryption_failed',
           encryptedToken: null,
         },
       },
     ).exec();
-    return { attempted: true, deliveryStatus: 'failed' };
+    return { attempted: true, deliveryStatus: result.matchedCount > 0 ? 'failed' : null };
   }
 
   try {
@@ -248,20 +285,21 @@ export async function processAdminInvitationDelivery(
     });
 
     if (response.ok) {
-      await AdminInvitation.updateOne(
-        { _id: claimed._id, deliveryStatus: 'delivering' },
+      const result = await AdminInvitation.updateOne(
+        { _id: claimed._id, deliveryStatus: 'delivering', deliveryClaimId: claimId },
         {
           $set: {
             deliveryStatus: 'delivered',
             deliveredAt: new Date(),
             deliveryNextAttemptAt: null,
             deliveryClaimedAt: null,
+            deliveryClaimId: null,
             deliveryLastError: null,
             encryptedToken: null,
           },
         },
       ).exec();
-      return { attempted: true, deliveryStatus: 'delivered' };
+      return { attempted: true, deliveryStatus: result.matchedCount > 0 ? 'delivered' : null };
     }
 
     console.error('Administrator invitation delivery webhook returned an unsuccessful status.', {
@@ -269,6 +307,7 @@ export async function processAdminInvitationDelivery(
     });
     const status = await recordDeliveryFailure(
       claimed._id,
+      claimId,
       claimed.deliveryAttempts,
       `http_${response.status}`,
       options?.retryDelayMs,
@@ -279,6 +318,7 @@ export async function processAdminInvitationDelivery(
     console.error('Administrator invitation delivery webhook failed.', { reason });
     const status = await recordDeliveryFailure(
       claimed._id,
+      claimId,
       claimed.deliveryAttempts,
       reason,
       options?.retryDelayMs,
@@ -442,6 +482,7 @@ export async function revokeAdminInvitation(
           encryptedToken: null,
           deliveryNextAttemptAt: null,
           deliveryClaimedAt: null,
+          deliveryClaimId: null,
         },
       },
       { new: true, session },
@@ -510,6 +551,7 @@ export async function acceptAdminInvitation(
           encryptedToken: null,
           deliveryNextAttemptAt: null,
           deliveryClaimedAt: null,
+          deliveryClaimId: null,
         },
       },
       { new: true, session },
@@ -578,6 +620,109 @@ export async function listAdminAccounts(): Promise<SafeAdminAccountSummary[]> {
     .exec();
 
   return users.map(toSafeAdminSummary);
+}
+
+export async function listAdminInvitations(query: {
+  cursor?: string;
+  limit: number;
+}): Promise<ListAdminInvitationsResult> {
+  assertDatabaseConnected();
+
+  const filter: Record<string, unknown> = {};
+  if (query.cursor) {
+    const [createdAtMsRaw, idRaw] = query.cursor.split('_');
+    const createdAtDate = new Date(Number(createdAtMsRaw));
+    const cursorId = new mongoose.Types.ObjectId(idRaw);
+    filter.$or = [
+      { createdAt: { $lt: createdAtDate } },
+      { createdAt: createdAtDate, _id: { $lt: cursorId } },
+    ];
+  }
+
+  const rows = await AdminInvitation.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(query.limit + 1)
+    .select(
+      '_id email status deliveryStatus deliveryAttempts deliveryNextAttemptAt deliveryLastAttemptAt deliveredAt deliveryLastError expiresAt acceptedAt revokedAt createdAt updatedAt',
+    )
+    .lean()
+    .exec();
+
+  const hasMore = rows.length > query.limit;
+  const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor =
+    hasMore && lastRow ? `${lastRow.createdAt.getTime()}_${lastRow._id.toString()}` : undefined;
+
+  return {
+    invitations: pageRows.map((row) => ({
+      id: row._id.toString(),
+      email: row.email,
+      status: row.status,
+      deliveryStatus: row.deliveryStatus,
+      deliveryAttempts: row.deliveryAttempts,
+      deliveryNextAttemptAt: row.deliveryNextAttemptAt?.toISOString() ?? null,
+      deliveryLastAttemptAt: row.deliveryLastAttemptAt?.toISOString() ?? null,
+      deliveredAt: row.deliveredAt?.toISOString() ?? null,
+      deliveryLastError: row.deliveryLastError ?? null,
+      expiresAt: row.expiresAt.toISOString(),
+      acceptedAt: row.acceptedAt?.toISOString() ?? null,
+      revokedAt: row.revokedAt?.toISOString() ?? null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    })),
+    pagination: {
+      ...(nextCursor ? { nextCursor } : {}),
+    },
+  };
+}
+
+export function createInvitationDeliveryCoordinator(
+  sweepFn: () => Promise<number> = () => processPendingAdminInvitationDeliveries(),
+): InvitationDeliveryCoordinator {
+  let timer: NodeJS.Timeout | undefined;
+  let stopped = false;
+  let activeSweep: Promise<void> | null = null;
+
+  const triggerSweep = (): Promise<void> => {
+    if (stopped) return Promise.resolve();
+    if (activeSweep) return activeSweep;
+
+    activeSweep = (async () => {
+      try {
+        await sweepFn();
+      } catch (error) {
+        console.error('Administrator invitation delivery sweep failed.', {
+          reason: error instanceof Error ? error.name : 'unknown',
+        });
+      } finally {
+        activeSweep = null;
+      }
+    })();
+
+    return activeSweep;
+  };
+
+  return {
+    start: (intervalMs = 30_000) => {
+      if (stopped || timer) return;
+      timer = setInterval(() => {
+        void triggerSweep();
+      }, intervalMs);
+      timer.unref();
+    },
+    triggerSweep,
+    stopAndDrain: async () => {
+      stopped = true;
+      if (timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      if (activeSweep) {
+        await activeSweep;
+      }
+    },
+  };
 }
 
 async function setAdminAccountActive(

@@ -23,13 +23,15 @@ const [
     MAX_INVITATION_DELIVERY_ATTEMPTS,
     activateAdminAccount,
     createAdminInvitation,
+    createInvitationDeliveryCoordinator,
     deactivateAdminAccount,
     listAdminAccounts,
     processAdminInvitationDelivery,
     processPendingAdminInvitationDeliveries,
     revokeAdminInvitation,
   },
-  { decryptInvitationToken, encryptInvitationToken },
+  { assertInvitationEncryptionConfigured, decryptInvitationToken, encryptInvitationToken },
+  { createShutdownDependenciesHandler },
   { verifyAdminPassword },
   { provisionInitialAdmin },
 ] = await Promise.all([
@@ -37,6 +39,7 @@ const [
   import('../src/config/env.js'),
   import('../src/services/admin-accounts.service.js'),
   import('../src/utils/admin-invitation-crypto.js'),
+  import('../src/server.js'),
   import('../src/services/admin-auth.service.js'),
   import('../src/services/admin-bootstrap.service.js'),
 ]);
@@ -689,7 +692,7 @@ test('Encrypted token persistence, bounded retries, timeout handling, interrupte
     const sampleToken = 'sample-raw-token-for-encryption-check-1234';
     const ciphertext = encryptInvitationToken(sampleToken, sampleId, 'aad@example.com');
     assert.equal(ciphertext.includes(sampleToken), false);
-    assert.match(ciphertext, /^v1:[a-f\d]{24}:[a-f\d]{32}:[a-f\d]+$/);
+    assert.match(ciphertext, /^v1:v1:[a-f\d]{24}:[a-f\d]{32}:[a-f\d]+$/);
     assert.equal(decryptInvitationToken(ciphertext, sampleId, 'aad@example.com'), sampleToken);
     assert.throws(() => decryptInvitationToken(ciphertext, sampleId, 'other@example.com'));
 
@@ -1060,4 +1063,432 @@ test('Invitation revocation enforces auth, CSRF, same-origin, blocks acceptance,
     await mongoose.disconnect();
     await replSet.stop();
   }
+});
+
+test('Delivery worker uses unique deliveryClaimId to prevent stale worker overwrites and simultaneous claims', async (context) => {
+  const replSet = await setupReplSet(
+    context,
+    'admin-invite-claim-concurrency-rs',
+    'admin_invite_claim_concurrency',
+  );
+  if (!replSet) return;
+
+  const previousWebhook = env.PASSWORD_RESET_WEBHOOK_URL;
+  const previousEncryptionKey = env.ADMIN_INVITATION_ENCRYPTION_KEY;
+  const originalFetch = globalThis.fetch;
+
+  env.PASSWORD_RESET_WEBHOOK_URL = 'https://hooks.example.test/claim-concurrency';
+  env.ADMIN_INVITATION_ENCRYPTION_KEY = testEncryptionKey;
+
+  try {
+    const primary = await provisionInitialAdmin({
+      email: 'claim-primary@example.com',
+      password: validPassword,
+    });
+
+    const { hashOpaqueToken } = await import('../src/services/admin-auth.service.js');
+
+    // 1. Simultaneous claims on the same queued invitation: only one worker claims and delivers
+    let simultaneousFetchCount = 0;
+    globalThis.fetch = async () => {
+      simultaneousFetchCount += 1;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    const simId = new mongoose.Types.ObjectId();
+    const simToken = 'simultaneous-claim-token-1234567890';
+    await AdminInvitation.create({
+      _id: simId,
+      email: 'simultaneous@example.com',
+      tokenHash: hashOpaqueToken(simToken),
+      encryptedToken: encryptInvitationToken(simToken, simId.toString(), 'simultaneous@example.com'),
+      invitedByUserId: primary.id,
+      status: 'pending',
+      deliveryStatus: 'queued',
+      deliveryAttempts: 0,
+      deliveryNextAttemptAt: new Date(),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    const [claimOne, claimTwo] = await Promise.all([
+      processAdminInvitationDelivery(simId.toString()),
+      processAdminInvitationDelivery(simId.toString()),
+    ]);
+
+    const attemptedResults = [claimOne, claimTwo].filter((result) => result.attempted);
+    const skippedResults = [claimOne, claimTwo].filter((result) => !result.attempted);
+    assert.equal(attemptedResults.length, 1);
+    assert.equal(skippedResults.length, 1);
+    assert.equal(attemptedResults[0].deliveryStatus, 'delivered');
+    assert.equal(simultaneousFetchCount, 1);
+
+    const simDoc = await AdminInvitation.findById(simId).lean().exec();
+    assert.ok(simDoc);
+    assert.equal(simDoc.deliveryAttempts, 1);
+    assert.equal(simDoc.deliveryStatus, 'delivered');
+    assert.equal(simDoc.deliveryClaimId, null);
+
+    // 2. Stale worker ownership: Worker A hangs, claim expires, Worker B claims & delivers, Worker A fails late
+    const staleId = new mongoose.Types.ObjectId();
+    const staleToken = 'stale-worker-ownership-token-1234567890';
+    await AdminInvitation.create({
+      _id: staleId,
+      email: 'stale-owner@example.com',
+      tokenHash: hashOpaqueToken(staleToken),
+      encryptedToken: encryptInvitationToken(
+        staleToken,
+        staleId.toString(),
+        'stale-owner@example.com',
+      ),
+      invitedByUserId: primary.id,
+      status: 'pending',
+      deliveryStatus: 'queued',
+      deliveryAttempts: 0,
+      deliveryNextAttemptAt: new Date(),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+
+    let releaseWorkerA!: () => void;
+    const workerAStarted = new Promise<void>((resolve) => {
+      let callCount = 0;
+      globalThis.fetch = async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          resolve();
+          await new Promise<void>((done) => {
+            releaseWorkerA = done;
+          });
+          return new Response('Worker A late error', { status: 500 });
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      };
+    });
+
+    const workerAPromise = processAdminInvitationDelivery(staleId.toString(), {
+      claimTimeoutMs: 20,
+    });
+    await workerAStarted;
+
+    const claimedByA = await AdminInvitation.findById(staleId).lean().exec();
+    assert.ok(claimedByA?.deliveryClaimId);
+    const claimIdA = claimedByA.deliveryClaimId;
+
+    // Expire Worker A's claim and run Worker B
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    const workerBResult = await processAdminInvitationDelivery(staleId.toString(), {
+      claimTimeoutMs: 20,
+    });
+    assert.equal(workerBResult.attempted, true);
+    assert.equal(workerBResult.deliveryStatus, 'delivered');
+
+    const afterB = await AdminInvitation.findById(staleId).lean().exec();
+    assert.ok(afterB);
+    assert.equal(afterB.deliveryStatus, 'delivered');
+    assert.ok(afterB.deliveredAt);
+    assert.notEqual(afterB.deliveryClaimId, claimIdA);
+
+    // Now Worker A finishes late with HTTP 500; it must NOT overwrite Worker B's delivered status
+    releaseWorkerA();
+    const workerAResult = await workerAPromise;
+    assert.equal(workerAResult.attempted, true);
+    assert.equal(workerAResult.deliveryStatus, null);
+
+    const finalDoc = await AdminInvitation.findById(staleId).lean().exec();
+    assert.ok(finalDoc);
+    assert.equal(finalDoc.deliveryStatus, 'delivered');
+    assert.equal(finalDoc.deliveryLastError, null);
+    assert.equal(finalDoc.deliveredAt?.getTime(), afterB.deliveredAt.getTime());
+    assert.equal(finalDoc.deliveryAttempts, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.PASSWORD_RESET_WEBHOOK_URL = previousWebhook;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = previousEncryptionKey;
+    await mongoose.disconnect();
+    await replSet.stop();
+  }
+});
+
+test('GET /api/v1/admin/accounts/invitations returns safe fields, delivery status, and bounded cursor pagination', async (context) => {
+  const replSet = await setupReplSet(context, 'admin-invite-list-rs', 'admin_invite_list');
+  if (!replSet) return;
+
+  const { server, baseUrl } = await startTestServer();
+  const previousWebhook = env.PASSWORD_RESET_WEBHOOK_URL;
+  const previousEncryptionKey = env.ADMIN_INVITATION_ENCRYPTION_KEY;
+  const originalFetch = globalThis.fetch;
+
+  env.PASSWORD_RESET_WEBHOOK_URL = 'https://hooks.example.test/list-invitations';
+  env.ADMIN_INVITATION_ENCRYPTION_KEY = testEncryptionKey;
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url === env.PASSWORD_RESET_WEBHOOK_URL) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    return originalFetch(input, init);
+  };
+
+  try {
+    const primary = await provisionInitialAdmin({
+      email: 'list-primary@example.com',
+      password: validPassword,
+    });
+
+    // Unauthenticated request rejected
+    const unauthRes = await originalFetch(`${baseUrl}/api/v1/admin/accounts/invitations`);
+    assert.equal(unauthRes.status, 401);
+
+    const loginRes = await originalFetch(`${baseUrl}/api/v1/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: allowedOrigin },
+      body: JSON.stringify({ email: 'list-primary@example.com', password: validPassword }),
+    });
+    const cookie = extractSessionCookie(loginRes);
+
+    await createAdminInvitation(primary.id, 'invite-list-1@example.com');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await createAdminInvitation(primary.id, 'invite-list-2@example.com');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    await createAdminInvitation(primary.id, 'invite-list-3@example.com');
+
+    const page1Res = await originalFetch(`${baseUrl}/api/v1/admin/accounts/invitations?limit=2`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(page1Res.status, 200);
+    const page1Body = (await page1Res.json()) as {
+      success: true;
+      data: {
+        invitations: Array<Record<string, unknown>>;
+        pagination: { nextCursor?: string };
+      };
+    };
+
+    assert.equal(page1Body.data.invitations.length, 2);
+    assert.ok(page1Body.data.pagination.nextCursor);
+    assert.equal(page1Body.data.invitations[0].email, 'invite-list-3@example.com');
+    assert.equal(page1Body.data.invitations[1].email, 'invite-list-2@example.com');
+
+    for (const item of page1Body.data.invitations) {
+      assert.equal(item.deliveryStatus, 'delivered');
+      assert.equal(item.deliveryAttempts, 1);
+      assert.equal('tokenHash' in item, false);
+      assert.equal('encryptedToken' in item, false);
+      assert.equal('deliveryClaimId' in item, false);
+    }
+
+    const page2Res = await originalFetch(
+      `${baseUrl}/api/v1/admin/accounts/invitations?limit=2&cursor=${encodeURIComponent(page1Body.data.pagination.nextCursor!)}`,
+      { headers: { Cookie: cookie } },
+    );
+    assert.equal(page2Res.status, 200);
+    const page2Body = (await page2Res.json()) as {
+      success: true;
+      data: {
+        invitations: Array<Record<string, unknown>>;
+        pagination: { nextCursor?: string };
+      };
+    };
+    assert.equal(page2Body.data.invitations.length, 1);
+    assert.equal(page2Body.data.invitations[0].email, 'invite-list-1@example.com');
+    assert.equal(page2Body.data.pagination.nextCursor, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.PASSWORD_RESET_WEBHOOK_URL = previousWebhook;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = previousEncryptionKey;
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+    await mongoose.disconnect();
+    await replSet.stop();
+  }
+});
+
+test('Delivery coordinator prevents overlapping sweeps and awaits active sweep during graceful shutdown', async () => {
+  let sweepCalls = 0;
+  let releaseSweep!: () => void;
+  let sweepResolved = false;
+
+  const coordinator = createInvitationDeliveryCoordinator(async () => {
+    sweepCalls += 1;
+    await new Promise<void>((resolve) => {
+      releaseSweep = resolve;
+    });
+    sweepResolved = true;
+    return 1;
+  });
+
+  // Trigger two overlapping sweeps; second call must join the active sweep rather than overlapping
+  const firstSweep = coordinator.triggerSweep();
+  const secondSweep = coordinator.triggerSweep();
+  assert.equal(sweepCalls, 1);
+
+  // Start shutdown drain while sweep is active
+  let drained = false;
+  const drainPromise = coordinator.stopAndDrain().then(() => {
+    drained = true;
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(drained, false);
+  assert.equal(sweepResolved, false);
+
+  // Calling triggerSweep or start after stopAndDrain must not schedule new sweeps
+  await coordinator.triggerSweep();
+  coordinator.start(10);
+  assert.equal(sweepCalls, 1);
+
+  releaseSweep();
+  await Promise.all([firstSweep, secondSweep, drainPromise]);
+  assert.equal(sweepResolved, true);
+  assert.equal(drained, true);
+});
+
+test('Versioned encryption keys support rotation and fail closed when historical keys are missing', () => {
+  const previousKey = env.ADMIN_INVITATION_ENCRYPTION_KEY;
+  const previousVersion = env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION;
+  const previousHistory = env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS;
+
+  const keyV1 = '1111111111111111111111111111111111111111111111111111111111111111';
+  const keyV2 = '2222222222222222222222222222222222222222222222222222222222222222';
+  const invitationId = new mongoose.Types.ObjectId().toString();
+  const email = 'rotation@example.com';
+
+  try {
+    // 1. Encrypt under v1
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = keyV1;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = 'v1';
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = undefined;
+
+    const payloadV1 = encryptInvitationToken('token-from-v1', invitationId, email);
+    assert.ok(payloadV1.startsWith('v1:v1:'));
+
+    // 2. Rotate active key to v2 while retaining v1 in previous keys
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = keyV2;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = 'v2';
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = `v1:${keyV1}`;
+
+    assert.equal(decryptInvitationToken(payloadV1, invitationId, email), 'token-from-v1');
+
+    const payloadV2 = encryptInvitationToken('token-from-v2', invitationId, email);
+    assert.ok(payloadV2.startsWith('v1:v2:'));
+    assert.equal(decryptInvitationToken(payloadV2, invitationId, email), 'token-from-v2');
+
+    // 3. Remove v1 historical key: v1 decryption must fail closed while v2 still works
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = undefined;
+    assert.throws(
+      () => decryptInvitationToken(payloadV1, invitationId, email),
+      /Required invitation decryption key is unavailable\./,
+    );
+    assert.equal(decryptInvitationToken(payloadV2, invitationId, email), 'token-from-v2');
+  } finally {
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = previousKey;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = previousVersion;
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = previousHistory;
+  }
+});
+
+test('Historical encryption keys support multiple valid versions and fail closed on invalid or duplicate entries', () => {
+  const previousKey = env.ADMIN_INVITATION_ENCRYPTION_KEY;
+  const previousVersion = env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION;
+  const previousHistory = env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS;
+
+  const keyV1 = '1111111111111111111111111111111111111111111111111111111111111111';
+  const keyV2 = '2222222222222222222222222222222222222222222222222222222222222222';
+  const keyV3 = '3333333333333333333333333333333333333333333333333333333333333333';
+  const invitationId = new mongoose.Types.ObjectId().toString();
+  const email = 'multi-history@example.com';
+
+  try {
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = keyV1;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = 'v1';
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = undefined;
+    const payloadV1 = encryptInvitationToken('token-v1', invitationId, email);
+
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = keyV2;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = 'v2';
+    const payloadV2 = encryptInvitationToken('token-v2', invitationId, email);
+
+    // Multiple valid historical keys work alongside v3 active key
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = keyV3;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = 'v3';
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = `v1:${keyV1}, v2:${keyV2}`;
+    assertInvitationEncryptionConfigured();
+    assert.equal(decryptInvitationToken(payloadV1, invitationId, email), 'token-v1');
+    assert.equal(decryptInvitationToken(payloadV2, invitationId, email), 'token-v2');
+
+    // Malformed entries, invalid key lengths, invalid versions, and duplicates fail closed
+    for (const badConfig of [
+      '',
+      'malformed-no-colon',
+      `:${keyV1}`,
+      `v1:${keyV1},`,
+      'v1:abcd',
+      `v1!:${keyV1}`,
+      `v1:${keyV1},v1:${keyV2}`,
+      `v3:${keyV1}`,
+    ]) {
+      env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = badConfig;
+      assert.throws(
+        () => assertInvitationEncryptionConfigured(),
+        /previous encryption keys configuration is invalid/i,
+      );
+      assert.throws(
+        () => decryptInvitationToken(payloadV1, invitationId, email),
+        /previous encryption keys configuration is invalid/i,
+      );
+    }
+
+    // Missing required historical key fails closed even when other valid historical keys are present
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = `v2:${keyV2}`;
+    assert.throws(
+      () => decryptInvitationToken(payloadV1, invitationId, email),
+      /Required invitation decryption key is unavailable\./,
+    );
+  } finally {
+    env.ADMIN_INVITATION_ENCRYPTION_KEY = previousKey;
+    env.ADMIN_INVITATION_ENCRYPTION_KEY_VERSION = previousVersion;
+    env.ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS = previousHistory;
+  }
+});
+
+test('Server error shutdown drains active delivery sweep idempotently before disconnecting dependencies', async () => {
+  let drainCalls = 0;
+  let disconnectCalls = 0;
+  let releaseSweep!: () => void;
+  let sweepFinished = false;
+
+  const coordinator = createInvitationDeliveryCoordinator(async () => {
+    await new Promise<void>((resolve) => {
+      releaseSweep = resolve;
+    });
+    sweepFinished = true;
+    return 1;
+  });
+
+  const activeSweep = coordinator.triggerSweep();
+
+  // Wrap stopAndDrain to count calls while preserving real drain behavior
+  const originalStopAndDrain = coordinator.stopAndDrain.bind(coordinator);
+  const trackedCoordinator = {
+    stopAndDrain: async () => {
+      drainCalls += 1;
+      await originalStopAndDrain();
+    },
+  };
+  const idempotentShutdown = createShutdownDependenciesHandler(trackedCoordinator, async () => {
+    assert.equal(sweepFinished, true);
+    disconnectCalls += 1;
+  });
+
+  const firstCall = idempotentShutdown();
+  const secondCall = idempotentShutdown();
+  assert.strictEqual(firstCall, secondCall);
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(disconnectCalls, 0);
+
+  releaseSweep();
+  await Promise.all([activeSweep, firstCall, secondCall]);
+  assert.equal(drainCalls, 1);
+  assert.equal(disconnectCalls, 1);
 });

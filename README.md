@@ -1,4 +1,6 @@
 # The Fashion Store
+<img width="1894" height="888" alt="image" src="https://github.com/user-attachments/assets/677f9a57-b307-4e5d-963f-583c24c203c2" />
+
 
 Premium editorial fashion e-commerce platform for The Fashion Store – Bambalapitiya.
 

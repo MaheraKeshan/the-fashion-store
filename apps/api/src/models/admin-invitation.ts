@@ -24,11 +24,12 @@ const adminInvitationSchema = new Schema(
       default: 'queued',
     },
     deliveryAttempts: { type: Number, required: true, default: 0 },
-    deliveryNextAttemptAt: { type: Date, default: null, index: true },
+    deliveryNextAttemptAt: { type: Date, default: null },
     deliveryLastAttemptAt: { type: Date, default: null },
     deliveredAt: { type: Date, default: null },
     deliveryLastError: { type: String, default: null },
     deliveryClaimedAt: { type: Date, default: null },
+    deliveryClaimId: { type: String, default: null },
   },
   { timestamps: true, collection: 'admin_invitations' },
 );
@@ -40,5 +41,12 @@ adminInvitationSchema.index(
     partialFilterExpression: { status: 'pending' },
   },
 );
+
+adminInvitationSchema.index(
+  { deliveryStatus: 1, deliveryNextAttemptAt: 1, deliveryClaimedAt: 1 },
+  { partialFilterExpression: { status: 'pending' } },
+);
+
+adminInvitationSchema.index({ createdAt: -1, _id: -1 });
 
 export const AdminInvitation = model('AdminInvitation', adminInvitationSchema);

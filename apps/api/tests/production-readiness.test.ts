@@ -108,4 +108,14 @@ test('production requires a 64-hex-character ADMIN_INVITATION_ENCRYPTION_KEY', (
       }),
     (error: unknown) => error instanceof ZodError,
   );
+  assert.throws(
+    () =>
+      parseEnvironment({
+        ...baseProduction,
+        ADMIN_INVITATION_ENCRYPTION_KEY:
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS: 'bad-format',
+      }),
+    (error: unknown) => error instanceof ZodError,
+  );
 });

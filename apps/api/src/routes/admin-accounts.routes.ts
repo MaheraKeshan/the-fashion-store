@@ -3,12 +3,17 @@ import { Router } from 'express';
 import { ZodError } from 'zod';
 import { createRateLimitStore } from '../config/rate-limit-store.js';
 import { getAdminContext, requireAdmin, requireSameOrigin } from '../middleware/admin-auth.js';
-import { adminAccountIdSchema, createAdminInvitationSchema } from '../schemas/admin-auth.js';
+import {
+  adminAccountIdSchema,
+  createAdminInvitationSchema,
+  listAdminInvitationsQuerySchema,
+} from '../schemas/admin-auth.js';
 import {
   activateAdminAccount,
   createAdminInvitation,
   deactivateAdminAccount,
   listAdminAccounts,
+  listAdminInvitations,
   revokeAdminInvitation,
 } from '../services/admin-accounts.service.js';
 
@@ -45,6 +50,24 @@ adminAccountsRouter.get('/', requireAdmin, async (_req, res, next) => {
     const accounts = await listAdminAccounts();
     res.status(200).json({ success: true, data: { accounts } });
   } catch (error) {
+    next(error);
+  }
+});
+
+adminAccountsRouter.get('/invitations', requireAdmin, async (req, res, next) => {
+  try {
+    const query = listAdminInvitationsQuerySchema.parse(req.query);
+    const result = await listAdminInvitations(query);
+    res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid invitation list query.',
+        errors: error.issues,
+      });
+      return;
+    }
     next(error);
   }
 });

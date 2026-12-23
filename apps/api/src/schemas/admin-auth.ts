@@ -39,4 +39,14 @@ export const adminAccountIdSchema = z
   .string()
   .regex(/^[a-f\d]{24}$/i, 'Invalid administrator account identifier.');
 
+export const listAdminInvitationsQuerySchema = z
+  .object({
+    cursor: z
+      .string()
+      .regex(/^\d{13}_[a-f\d]{24}$/i)
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+
 export type AdminLogin = z.infer<typeof adminLoginSchema>;

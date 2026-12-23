@@ -19,6 +19,22 @@ export const envSchema = z
         'ADMIN_INVITATION_ENCRYPTION_KEY must be a 64-character hexadecimal (256-bit) key.',
       )
       .optional(),
+    ADMIN_INVITATION_ENCRYPTION_KEY_VERSION: z
+      .string()
+      .trim()
+      .regex(
+        /^[a-zA-Z0-9_-]{1,16}$/,
+        'ADMIN_INVITATION_ENCRYPTION_KEY_VERSION must be 1-16 alphanumeric, dash, or underscore characters.',
+      )
+      .default('v1'),
+    ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS: z
+      .string()
+      .trim()
+      .regex(
+        /^([a-zA-Z0-9_-]{1,16}:[a-f\d]{64})(,[a-zA-Z0-9_-]{1,16}:[a-f\d]{64})*$/i,
+        'ADMIN_INVITATION_PREVIOUS_ENCRYPTION_KEYS must be comma-separated <version>:<64-hex> pairs.',
+      )
+      .optional(),
     PAYHERE_MERCHANT_ID: z.string().trim().min(1).optional(),
     PAYHERE_MERCHANT_SECRET: z.string().trim().min(1).optional(),
     PAYHERE_NOTIFY_URL: z.string().url().optional(),

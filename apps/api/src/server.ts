@@ -5,7 +5,7 @@ import {
 } from './config/database.js';
 import { env } from './config/env.js';
 import { connectRateLimitRedis, disconnectRateLimitRedis } from './config/rate-limit-store.js';
-import { processPendingAdminInvitationDeliveries } from './services/admin-accounts.service.js';
+import { createInvitationDeliveryCoordinator } from './services/admin-accounts.service.js';
 import { getStoreSettings } from './services/store-settings.service.js';
 
 async function startServer() {
@@ -18,21 +18,9 @@ async function startServer() {
   if (databaseConnected) await assertProductionReplicaSet();
   if (databaseConnected) await getStoreSettings();
 
-  let invitationDeliveryTimer: ReturnType<typeof setInterval> | undefined;
+  const deliveryCoordinator = createInvitationDeliveryCoordinator();
   if (databaseConnected && env.PASSWORD_RESET_WEBHOOK_URL && env.ADMIN_INVITATION_ENCRYPTION_KEY) {
-    void processPendingAdminInvitationDeliveries().catch((error: unknown) => {
-      console.error('Initial administrator invitation delivery sweep failed.', {
-        reason: error instanceof Error ? error.name : 'unknown',
-      });
-    });
-    invitationDeliveryTimer = setInterval(() => {
-      void processPendingAdminInvitationDeliveries().catch((error: unknown) => {
-        console.error('Scheduled administrator invitation delivery sweep failed.', {
-          reason: error instanceof Error ? error.name : 'unknown',
-        });
-      });
-    }, 30_000);
-    invitationDeliveryTimer.unref();
+    deliveryCoordinator.start(30_000);
   }
 
   const server = app.listen(env.PORT, () => {
@@ -57,7 +45,6 @@ async function startServer() {
   const shutdown = (signal: NodeJS.Signals) => {
     if (isShuttingDown) return;
     isShuttingDown = true;
-    if (invitationDeliveryTimer) clearInterval(invitationDeliveryTimer);
     console.log(`Received ${signal}; draining API requests.`);
     const forceCloseTimer = setTimeout(() => {
       console.error('API graceful shutdown timed out; closing active connections.');
@@ -67,17 +54,20 @@ async function startServer() {
 
     server.close(() => {
       clearTimeout(forceCloseTimer);
-      void disconnectDependencies().then(
-        () => {
-          process.exitCode = 0;
-        },
-        (error: unknown) => {
-          console.error('MongoDB disconnect during shutdown failed.', {
-            reason: error instanceof Error ? error.name : 'unknown',
-          });
-          process.exitCode = 1;
-        },
-      );
+      void deliveryCoordinator
+        .stopAndDrain()
+        .then(() => disconnectDependencies())
+        .then(
+          () => {
+            process.exitCode = 0;
+          },
+          (error: unknown) => {
+            console.error('MongoDB disconnect during shutdown failed.', {
+              reason: error instanceof Error ? error.name : 'unknown',
+            });
+            process.exitCode = 1;
+          },
+        );
     });
   };
   process.once('SIGINT', () => shutdown('SIGINT'));
